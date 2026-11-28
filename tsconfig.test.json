@@ -20,6 +20,7 @@
     "src/lib/assistant/nluEngine.ts",
     "src/lib/assistant/providers.ts",
     "src/lib/assistant/executor.ts",
+    "src/lib/assistant/voiceControl.ts",
     "src/lib/data/repository.ts",
     "src/lib/data/mockData.ts",
     "src/lib/data/generateMockData.ts",

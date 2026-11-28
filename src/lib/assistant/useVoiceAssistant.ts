@@ -16,6 +16,7 @@ import {
   parseTranscriptLocally,
   StoreNluContext,
 } from '@/lib/assistant/nluEngine';
+import { interpretVoiceControlReply } from '@/lib/assistant/voiceControl';
 import {
   CommandMatchOption,
   ExtractedCommandEntities,
@@ -370,6 +371,212 @@ export function useVoiceAssistant() {
     [activeConversationId, persistSessionUpdate, startNewConversation]
   );
 
+  const syncCardStateIntoActiveConversation = useCallback(
+    (updatedItem: CommandCardItem, clearPending: boolean) => {
+      if (!activeConversationId) return;
+      persistSessionUpdate((prev) =>
+        prev.map((conv) => {
+          if (conv.id !== activeConversationId) return conv;
+          return {
+            ...conv,
+            updatedAt: new Date().toISOString(),
+            pendingCommand: clearPending ? null : conv.pendingCommand,
+            messages: conv.messages.map((msg) =>
+              msg.items
+                ? {
+                    ...msg,
+                    items: msg.items.map((it) => (it.id === updatedItem.id ? updatedItem : it)),
+                  }
+                : msg
+            ),
+          };
+        })
+      );
+    },
+    [activeConversationId, persistSessionUpdate]
+  );
+
+  const appendUserMessageToActiveConversation = useCallback(
+    (text: string) => {
+      if (!activeConversationId) return;
+      const ts = Date.now();
+      const timeLabel = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      const userMsg: ConversationMessage = {
+        id: `msg_u_${ts}`,
+        role: 'user',
+        text,
+        timestamp: timeLabel,
+      };
+      persistSessionUpdate((prev) =>
+        prev.map((conv) =>
+          conv.id === activeConversationId
+            ? {
+                ...conv,
+                updatedAt: new Date().toISOString(),
+                messages: [...conv.messages, userMsg],
+              }
+            : conv
+        )
+      );
+    },
+    [activeConversationId, persistSessionUpdate]
+  );
+
+  const findCardById = useCallback(
+    (cardId: string): CommandCardItem | undefined => {
+      const inCurrent = commandItems.find((i) => i.id === cardId);
+      if (inCurrent) return inCurrent;
+      if (!activeConversation) return undefined;
+      for (const msg of activeConversation.messages) {
+        const hit = msg.items?.find((i) => i.id === cardId);
+        if (hit) return hit;
+      }
+      return undefined;
+    },
+    [activeConversation, commandItems]
+  );
+
+  const updateItemEntity = useCallback(
+    (cardId: string, field: keyof ExtractedCommandEntities, value: string | number | null) => {
+      const target = findCardById(cardId);
+      if (!target) return;
+      const updatedCmd: StructuredCommand = {
+        ...target.command,
+        entities: {
+          ...target.command.entities,
+          [field]: value,
+        },
+      };
+      const updatedItem: CommandCardItem = {
+        ...target,
+        command: updatedCmd,
+        preview: getCommandDiffPreview(updatedCmd),
+      };
+      setCommandItems((prev) => prev.map((it) => (it.id === cardId ? updatedItem : it)));
+      syncCardStateIntoActiveConversation(updatedItem, false);
+    },
+    [findCardById, syncCardStateIntoActiveConversation]
+  );
+
+  const selectClarificationOption = useCallback(
+    (cardId: string, option: CommandMatchOption) => {
+      const target = findCardById(cardId);
+      if (!target) return;
+      const nextAction = option.actionOverride || target.command.action;
+      const patchedEntities: ExtractedCommandEntities = {
+        ...target.command.entities,
+        ...(option.entitiesPatch || {}),
+      };
+      const updatedCmd: StructuredCommand = {
+        ...target.command,
+        action: nextAction === 'CLARIFY' ? 'CREATE_REPAYMENT' : nextAction,
+        entities: patchedEntities,
+        clarification_required: false,
+        requires_confirmation: true,
+        missing_information: [],
+        clarification_options: [],
+      };
+      const updatedItem: CommandCardItem = {
+        ...target,
+        command: updatedCmd,
+        status: 'pending_confirmation',
+        preview: getCommandDiffPreview(updatedCmd),
+      };
+      setCommandItems((prev) => {
+        const next = prev.map((it) => (it.id === cardId ? updatedItem : it));
+        refreshGlobalVoiceState(next);
+        return next;
+      });
+      syncCardStateIntoActiveConversation(updatedItem, true);
+      if (isTTSActive) {
+        speakText(updatedItem.preview.after ? `${updatedItem.preview.title}. Please confirm.` : 'Please confirm this action.');
+      }
+    },
+    [findCardById, isTTSActive, refreshGlobalVoiceState, speakText, syncCardStateIntoActiveConversation]
+  );
+
+  const confirmItem = useCallback(
+    async (cardId: string) => {
+      const target = findCardById(cardId);
+      if (!target || target.status !== 'pending_confirmation') return;
+
+      const execRes = await executeStructuredCommand(target.command, language, target.idempotencyKey);
+      const updatedItem: CommandCardItem = {
+        ...target,
+        status: execRes.success ? 'confirmed' : 'error',
+        executionResult: execRes,
+      };
+
+      setCommandItems((prev) => {
+        const next = prev.map((it) => (it.id === cardId ? updatedItem : it));
+        refreshGlobalVoiceState(next);
+        return next;
+      });
+      syncCardStateIntoActiveConversation(updatedItem, true);
+
+      if (execRes.success) {
+        if (!execRes.deduplicated) {
+          confetti({ particleCount: 40, spread: 50, origin: { y: 0.72 } });
+        }
+        showToast(execRes.message, 'success');
+        if (isTTSActive) speakText(execRes.message);
+        recordActivity({
+          command: target.command.clause,
+          intent: toLegacyIntent(target.command.action),
+          summary: execRes.message,
+          status: 'completed',
+          page: pathname,
+        });
+      } else {
+        showToast(execRes.message, 'error');
+        if (isTTSActive) speakText(execRes.message);
+        recordActivity({
+          command: target.command.clause,
+          intent: toLegacyIntent(target.command.action),
+          summary: execRes.message,
+          status: 'error',
+          page: pathname,
+        });
+      }
+    },
+    [
+      findCardById,
+      isTTSActive,
+      language,
+      pathname,
+      recordActivity,
+      refreshGlobalVoiceState,
+      showToast,
+      speakText,
+      syncCardStateIntoActiveConversation,
+    ]
+  );
+
+  const cancelItem = useCallback(
+    (cardId: string) => {
+      const target = findCardById(cardId);
+      if (!target) return;
+      const updatedItem: CommandCardItem = { ...target, status: 'cancelled' };
+      setCommandItems((prev) => {
+        const next = prev.map((it) => (it.id === cardId ? updatedItem : it));
+        refreshGlobalVoiceState(next);
+        return next;
+      });
+      syncCardStateIntoActiveConversation(updatedItem, true);
+
+      recordActivity({
+        command: target.command.clause,
+        intent: toLegacyIntent(target.command.action),
+        summary: `Cancelled: ${target.preview.title}`,
+        status: 'cancelled',
+        page: pathname,
+      });
+      showToast('Action cancelled — no records changed.', 'info');
+      if (isTTSActive) speakText('Cancelled. No records were changed.');
+    },
+    [findCardById, isTTSActive, pathname, recordActivity, refreshGlobalVoiceState, showToast, speakText, syncCardStateIntoActiveConversation]
+  );
+
   const processCommand = useCallback(
     async (text: string) => {
       const cleaned = text.trim();
@@ -377,6 +584,43 @@ export function useVoiceAssistant() {
 
       setTranscript('');
       setErrorMessage(null);
+
+      // Check if the user spoke a confirmation, cancellation, edit, or option selection for active cards!
+      const conversationCards = activeConversation
+        ? activeConversation.messages.flatMap((m) => m.items || [])
+        : [];
+      const activePool = conversationCards.length > 0 ? conversationCards : commandItems;
+      const pendingCards = activePool.filter((i) => i.status === 'pending_confirmation');
+      const clarificationCards = activePool.filter((i) => i.status === 'clarification');
+
+      const directive = interpretVoiceControlReply(cleaned, pendingCards, clarificationCards);
+      if (directive) {
+        appendUserMessageToActiveConversation(cleaned);
+        if (directive.type === 'confirm') {
+          for (const id of directive.targetIds) {
+            await confirmItem(id);
+          }
+          return;
+        }
+        if (directive.type === 'cancel') {
+          for (const id of directive.targetIds) {
+            cancelItem(id);
+          }
+          return;
+        }
+        if (directive.type === 'select_option') {
+          selectClarificationOption(directive.cardId, directive.option);
+          return;
+        }
+        if (directive.type === 'edit') {
+          updateItemEntity(directive.cardId, directive.field, directive.value);
+          if (isTTSActive) {
+            speakText(`Updated ${directive.field.replace('_', ' ')} to ${directive.value}. Please confirm when ready.`);
+          }
+          return;
+        }
+      }
+
       setVoiceState('understanding');
 
       const storeCtx = buildStoreContext();
@@ -562,41 +806,23 @@ export function useVoiceAssistant() {
       }
     },
     [
+      activeConversation,
       activeConversationId,
+      appendUserMessageToActiveConversation,
       buildStoreContext,
+      cancelItem,
+      commandItems,
+      confirmItem,
       isTTSActive,
       language,
       pathname,
       persistSessionUpdate,
       recordActivity,
       refreshGlobalVoiceState,
+      selectClarificationOption,
       speakText,
+      updateItemEntity,
     ]
-  );
-
-  const syncCardStateIntoActiveConversation = useCallback(
-    (updatedItem: CommandCardItem, clearPending: boolean) => {
-      if (!activeConversationId) return;
-      persistSessionUpdate((prev) =>
-        prev.map((conv) => {
-          if (conv.id !== activeConversationId) return conv;
-          return {
-            ...conv,
-            updatedAt: new Date().toISOString(),
-            pendingCommand: clearPending ? null : conv.pendingCommand,
-            messages: conv.messages.map((msg) =>
-              msg.items
-                ? {
-                    ...msg,
-                    items: msg.items.map((it) => (it.id === updatedItem.id ? updatedItem : it)),
-                  }
-                : msg
-            ),
-          };
-        })
-      );
-    },
-    [activeConversationId, persistSessionUpdate]
   );
 
   const startListening = useCallback(() => {
@@ -683,163 +909,16 @@ export function useVoiceAssistant() {
     recognitionRef.current?.stop();
   }, [stopAudioMeter]);
 
-  const findCardById = useCallback(
-    (cardId: string): CommandCardItem | undefined => {
-      const inCurrent = commandItems.find((i) => i.id === cardId);
-      if (inCurrent) return inCurrent;
-      if (!activeConversation) return undefined;
-      for (const msg of activeConversation.messages) {
-        const hit = msg.items?.find((i) => i.id === cardId);
-        if (hit) return hit;
-      }
-      return undefined;
-    },
-    [activeConversation, commandItems]
-  );
-
-  const updateItemEntity = useCallback(
-    (cardId: string, field: keyof ExtractedCommandEntities, value: string | number | null) => {
-      const target = findCardById(cardId);
-      if (!target) return;
-      const updatedCmd: StructuredCommand = {
-        ...target.command,
-        entities: {
-          ...target.command.entities,
-          [field]: value,
-        },
-      };
-      const updatedItem: CommandCardItem = {
-        ...target,
-        command: updatedCmd,
-        preview: getCommandDiffPreview(updatedCmd),
-      };
-      setCommandItems((prev) => prev.map((it) => (it.id === cardId ? updatedItem : it)));
-      syncCardStateIntoActiveConversation(updatedItem, false);
-    },
-    [findCardById, syncCardStateIntoActiveConversation]
-  );
-
-  const selectClarificationOption = useCallback(
-    (cardId: string, option: CommandMatchOption) => {
-      const target = findCardById(cardId);
-      if (!target) return;
-      const nextAction = option.actionOverride || target.command.action;
-      const patchedEntities: ExtractedCommandEntities = {
-        ...target.command.entities,
-        ...(option.entitiesPatch || {}),
-      };
-      const updatedCmd: StructuredCommand = {
-        ...target.command,
-        action: nextAction === 'CLARIFY' ? 'CREATE_REPAYMENT' : nextAction,
-        entities: patchedEntities,
-        clarification_required: false,
-        requires_confirmation: true,
-        missing_information: [],
-        clarification_options: [],
-      };
-      const updatedItem: CommandCardItem = {
-        ...target,
-        command: updatedCmd,
-        status: 'pending_confirmation',
-        preview: getCommandDiffPreview(updatedCmd),
-      };
-      setCommandItems((prev) => {
-        const next = prev.map((it) => (it.id === cardId ? updatedItem : it));
-        refreshGlobalVoiceState(next);
-        return next;
-      });
-      syncCardStateIntoActiveConversation(updatedItem, true);
-    },
-    [findCardById, refreshGlobalVoiceState, syncCardStateIntoActiveConversation]
-  );
-
-  const confirmItem = useCallback(
-    async (cardId: string) => {
-      const target = findCardById(cardId);
-      if (!target || target.status !== 'pending_confirmation') return;
-
-      const execRes = await executeStructuredCommand(target.command, language, target.idempotencyKey);
-      const updatedItem: CommandCardItem = {
-        ...target,
-        status: execRes.success ? 'confirmed' : 'error',
-        executionResult: execRes,
-      };
-
-      setCommandItems((prev) => {
-        const next = prev.map((it) => (it.id === cardId ? updatedItem : it));
-        refreshGlobalVoiceState(next);
-        return next;
-      });
-      syncCardStateIntoActiveConversation(updatedItem, true);
-
-      if (execRes.success) {
-        if (!execRes.deduplicated) {
-          confetti({ particleCount: 40, spread: 50, origin: { y: 0.72 } });
-        }
-        showToast(execRes.message, 'success');
-        if (isTTSActive) speakText(execRes.message);
-        recordActivity({
-          command: target.command.clause,
-          intent: toLegacyIntent(target.command.action),
-          summary: execRes.message,
-          status: 'completed',
-          page: pathname,
-        });
-      } else {
-        showToast(execRes.message, 'error');
-        if (isTTSActive) speakText(execRes.message);
-        recordActivity({
-          command: target.command.clause,
-          intent: toLegacyIntent(target.command.action),
-          summary: execRes.message,
-          status: 'error',
-          page: pathname,
-        });
-      }
-    },
-    [
-      findCardById,
-      isTTSActive,
-      language,
-      pathname,
-      recordActivity,
-      refreshGlobalVoiceState,
-      showToast,
-      speakText,
-      syncCardStateIntoActiveConversation,
-    ]
-  );
-
   const confirmAllPending = useCallback(async () => {
-    const pendingIds = commandItems.filter((i) => i.status === 'pending_confirmation').map((i) => i.id);
+    const conversationCards = activeConversation
+      ? activeConversation.messages.flatMap((m) => m.items || [])
+      : [];
+    const pool = conversationCards.length > 0 ? conversationCards : commandItems;
+    const pendingIds = pool.filter((i) => i.status === 'pending_confirmation').map((i) => i.id);
     for (const id of pendingIds) {
       await confirmItem(id);
     }
-  }, [commandItems, confirmItem]);
-
-  const cancelItem = useCallback(
-    (cardId: string) => {
-      const target = findCardById(cardId);
-      if (!target) return;
-      const updatedItem: CommandCardItem = { ...target, status: 'cancelled' };
-      setCommandItems((prev) => {
-        const next = prev.map((it) => (it.id === cardId ? updatedItem : it));
-        refreshGlobalVoiceState(next);
-        return next;
-      });
-      syncCardStateIntoActiveConversation(updatedItem, true);
-
-      recordActivity({
-        command: target.command.clause,
-        intent: toLegacyIntent(target.command.action),
-        summary: `Cancelled: ${target.preview.title}`,
-        status: 'cancelled',
-        page: pathname,
-      });
-      showToast('Action cancelled — no records changed.', 'info');
-    },
-    [findCardById, pathname, recordActivity, refreshGlobalVoiceState, showToast, syncCardStateIntoActiveConversation]
-  );
+  }, [activeConversation, commandItems, confirmItem]);
 
   return {
     voiceState,

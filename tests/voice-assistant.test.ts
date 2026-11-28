@@ -9,6 +9,7 @@ import {
 } from '../src/lib/assistant/nluEngine';
 import { executeStructuredCommand } from '../src/lib/assistant/executor';
 import { analyzeCommandWithHybridProviders } from '../src/lib/assistant/providers';
+import { interpretVoiceControlReply } from '../src/lib/assistant/voiceControl';
 import { DEMO_BUSINESS_ID } from '../src/lib/data/mockData';
 
 function seedTestStore() {
@@ -430,6 +431,45 @@ describe('Vendora Voice-First Hybrid NLU & CRUD Suite (Offline/Zero-API Mode)', 
 
       await executeStructuredCommand(parsed.commands[0], 'en', `repay-${phrase}`);
       assert.equal(repository.getCustomerById('cust-ramesh')?.balance, 700);
+    }
+  });
+
+  it('20. Voice replies operate pending Confirm/Cancel/Edit/Clarification UI controls without clicking buttons', () => {
+    seedTestStore();
+    const saleCmd = parseTranscriptLocally('Aaj 2500 rupaye ki sale hui', getContext()).commands[0];
+    const pendingCards = [
+      { id: 'card-1', status: 'pending_confirmation' as const, command: saleCmd },
+    ];
+
+    assert.deepEqual(
+      interpretVoiceControlReply('yes I confirm it', pendingCards, []),
+      { type: 'confirm', targetIds: ['card-1'] }
+    );
+    assert.deepEqual(
+      interpretVoiceControlReply('haan kar do', pendingCards, []),
+      { type: 'confirm', targetIds: ['card-1'] }
+    );
+    assert.deepEqual(
+      interpretVoiceControlReply('cancel it', pendingCards, []),
+      { type: 'cancel', targetIds: ['card-1'] }
+    );
+    assert.deepEqual(
+      interpretVoiceControlReply('make it UPI', pendingCards, []),
+      { type: 'edit', cardId: 'card-1', field: 'payment_method', value: 'upi' }
+    );
+    assert.deepEqual(
+      interpretVoiceControlReply('change amount to 3000', pendingCards, []),
+      { type: 'edit', cardId: 'card-1', field: 'amount', value: 3000 }
+    );
+
+    const clarifyCmd = parseTranscriptLocally('Ramesh ka 500 rupaye minus karo', getContext()).commands[0];
+    const clarifyCards = [
+      { id: 'card-clarify', status: 'clarification' as const, command: clarifyCmd },
+    ];
+    const picked = interpretVoiceControlReply('option 1', [], clarifyCards);
+    assert.equal(picked?.type, 'select_option');
+    if (picked?.type === 'select_option') {
+      assert.equal(picked.option.actionOverride, 'CREATE_REPAYMENT');
     }
   });
 });
