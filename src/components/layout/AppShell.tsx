@@ -42,21 +42,22 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
 
         {/* Route Workspace */}
-        <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-6 pb-20 print:p-0 print:max-w-none">
+        <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-6 pb-20 md:pb-24 print:p-0 print:max-w-none">
           {children}
         </main>
       </div>
 
-      {/* Compact, Non-Intrusive Voice Trigger */}
-      <div className="fixed bottom-5 right-5 z-30 print:hidden">
+      {/* Responsive Floating Voice Trigger (compact on mobile, comfortable on PC) */}
+      <div className="fixed bottom-4 right-4 md:bottom-6 md:right-6 z-30 print:hidden">
         <button
           type="button"
           onClick={() => setIsVoiceOpen(true)}
-          className="flex items-center gap-2 h-9 px-3.5 rounded-full bg-[var(--brand-primary)] hover:bg-[var(--brand-hover)] text-white text-xs font-medium shadow-md border border-[var(--brand-border)] transition-all hover:shadow-lg active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] focus-visible:ring-offset-2 cursor-pointer"
+          className="flex items-center gap-1.5 sm:gap-2 md:gap-2.5 h-10 px-3.5 sm:px-4 md:h-12 md:px-5 rounded-full bg-[var(--brand-primary)] hover:bg-[var(--brand-hover)] text-white text-xs md:text-sm font-medium shadow-md border border-[var(--brand-border)] transition-all hover:shadow-lg active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] focus-visible:ring-offset-2 cursor-pointer"
           aria-label="Open Voice Assistant"
         >
-          <Mic className="w-3.5 h-3.5" />
-          <span>Voice Assistant</span>
+          <Mic className="w-4 h-4 md:w-5 md:h-5 shrink-0" />
+          <span className="sm:hidden">Voice</span>
+          <span className="hidden sm:inline">Voice Assistant</span>
         </button>
       </div>
 

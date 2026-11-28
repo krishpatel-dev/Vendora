@@ -175,7 +175,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         <div
           role="status"
           aria-live="polite"
-          className={`fixed bottom-5 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-5 sm:bottom-16 z-50 flex items-center gap-3 px-4 py-2.5 rounded-lg shadow-lg border text-xs font-medium transition-all ${
+          className={`fixed bottom-16 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-5 sm:bottom-16 md:right-6 md:bottom-20 z-50 flex items-center gap-3 px-4 py-2.5 rounded-lg shadow-lg border text-xs font-medium transition-all ${
             toast.type === 'error'
               ? 'bg-[var(--error-bg)] border-[var(--error-border)] text-[var(--error-text)]'
               : toast.type === 'info'
