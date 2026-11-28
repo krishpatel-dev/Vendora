@@ -67,6 +67,9 @@ interface StoreContext {
   estimatedProfit?: number;
   customerBalances?: Record<string, number>;
   lowStockCount?: number;
+  lowStockNames?: string[];
+  productNames?: string[];
+  currentPage?: string;
 }
 
 // Fallback high-accuracy Indian Retail NLP parser
@@ -91,21 +94,32 @@ function fallbackIndianRetailParser(
     .replace(/\s+/g, ' ')
     .trim();
 
-  const todaySales = ctx?.todaySales ?? 3080;
-  const todayExpenses = ctx?.todayExpenses ?? 320;
-  const totalUdhaar = ctx?.totalUdhaar ?? 3150;
-  const estimatedProfit = ctx?.estimatedProfit ?? 620;
+  const todaySales = ctx?.todaySales ?? 0;
+  const todayExpenses = ctx?.todayExpenses ?? 0;
+  const totalUdhaar = ctx?.totalUdhaar ?? 0;
+  const estimatedProfit = ctx?.estimatedProfit ?? Math.max(0, Math.round(todaySales * 0.22 - todayExpenses * 0.3));
 
   // Extract any numeric amount mentioned in the speech
   const amountMatch = normalized.match(/(\d+)/);
   const detectedAmount = amountMatch ? parseInt(amountMatch[1], 10) : undefined;
 
-  // Extract customer name if mentioned
+  // Extract customer name dynamically from store context first, then common defaults
   let customerName: string | undefined = undefined;
-  if (normalized.includes('ramesh') || normalized.includes('रमेश') || normalized.includes('રમેશ')) customerName = 'Ramesh Patel';
-  else if (normalized.includes('suresh') || normalized.includes('सुरेश') || normalized.includes('સુરેશ')) customerName = 'Suresh Sharma';
-  else if (normalized.includes('priya') || normalized.includes('प्रिया') || normalized.includes('પ્રિયા')) customerName = 'Priya Mehta';
-  else if (normalized.includes('sharma') || normalized.includes('sharmaji') || normalized.includes('शर्मा') || normalized.includes('શર્મા') || normalized.includes('dinesh')) customerName = 'Dinesh Bhai (Sharmaji)';
+  const knownCustomers = Object.keys(ctx?.customerBalances || {});
+  for (const fullName of knownCustomers) {
+    const lowerFull = fullName.toLowerCase();
+    const firstPart = lowerFull.split(' ')[0];
+    if (normalized.includes(lowerFull) || (firstPart.length >= 3 && normalized.includes(firstPart))) {
+      customerName = fullName;
+      break;
+    }
+  }
+  if (!customerName) {
+    if (normalized.includes('ramesh') || normalized.includes('रमेश') || normalized.includes('રમેશ')) customerName = 'Ramesh Patel';
+    else if (normalized.includes('suresh') || normalized.includes('सुरेश') || normalized.includes('સુરેશ')) customerName = 'Suresh Sharma';
+    else if (normalized.includes('priya') || normalized.includes('प्रिया') || normalized.includes('પ્રિયા')) customerName = 'Priya Mehta';
+    else if (normalized.includes('sharma') || normalized.includes('sharmaji') || normalized.includes('शर्मा') || normalized.includes('શર્મા') || normalized.includes('dinesh')) customerName = 'Dinesh Bhai (Sharmaji)';
+  }
 
   // -------------------------------------------------------------
   // ACTION 1: CREDIT / UDHAAR GIVEN TO CUSTOMER
@@ -328,10 +342,28 @@ function fallbackIndianRetailParser(
   // ACTION 4: RECORD EXPENSE
   // e.g. "500 transport mein kharch hue", "200 light bill bhara"
   // -------------------------------------------------------------
+  const hasExpenseCategoryWord =
+    normalized.includes('transport') ||
+    normalized.includes('tempo') ||
+    normalized.includes('bhada') ||
+    normalized.includes('light') ||
+    normalized.includes('bijli') ||
+    normalized.includes('electricity') ||
+    normalized.includes('salary') ||
+    normalized.includes('rent') ||
+    normalized.includes('maintenance');
+
   const isAddExpense =
-    (normalized.includes('kharcha') || normalized.includes('expense') || normalized.includes('bill')) &&
+    (normalized.includes('kharcha') || normalized.includes('expense') || normalized.includes('bill') || hasExpenseCategoryWord) &&
     detectedAmount !== undefined &&
-    (normalized.includes('hue') || normalized.includes('hua') || normalized.includes('bhara') || normalized.includes('gaya') || normalized.includes('add') || normalized.includes('mein'));
+    (normalized.includes('hue') ||
+      normalized.includes('hua') ||
+      normalized.includes('bhara') ||
+      normalized.includes('gaya') ||
+      normalized.includes('add') ||
+      normalized.includes('record') ||
+      normalized.includes('mein') ||
+      hasExpenseCategoryWord);
 
   if (isAddExpense) {
     const amount = detectedAmount || 200;
@@ -474,6 +506,9 @@ function fallbackIndianRetailParser(
       };
     }
 
+    const lowCount = ctx?.lowStockCount ?? 0;
+    const lowNames = ctx?.lowStockNames?.length ? ctx.lowStockNames.slice(0, 3).join(', ') : 'key catalog items';
+
     return {
       intent: 'CHECK_STOCK',
       confidence: 0.95,
@@ -483,14 +518,32 @@ function fallbackIndianRetailParser(
       },
       requires_confirmation: false,
       confirmation_prompt: {
-        en: `Showing stock status: Maggi Noodles (3 pkts) and Amul Milk (2 pkts) are running low.`,
-        hi: `आपकी दुकान में 9 उत्पाद हैं। मैगी और दूध का स्टॉक कम है।`,
-        gu: `તમારી દુકાનમાં 9 વસ્તુઓ છે. મેગી અને દૂધનો સ્ટોક ઓછો છે.`
+        en:
+          lowCount > 0
+            ? `Inventory check: ${lowCount} products (${lowNames}) are at or below reorder levels.`
+            : 'Inventory check: All store items are currently well stocked above reorder thresholds.',
+        hi:
+          lowCount > 0
+            ? `स्टॉक स्थिति: ${lowCount} सामान (${lowNames}) कम स्टॉक पर हैं।`
+            : 'स्टॉक स्थिति: दुकान का सारा स्टॉक पर्याप्त मात्रा में है।',
+        gu:
+          lowCount > 0
+            ? `સ્ટોક સ્થિતિ: ${lowCount} વસ્તુઓ (${lowNames}) ઓછા સ્ટોકમાં છે.`
+            : 'સ્ટોક સ્થિતિ: બધી વસ્તુઓ પૂરતા પ્રમાણમાં છે.'
       },
       spoken_response: {
-        en: `Checking inventory. Maggi Noodles and Amul Milk are below minimum reorder levels.`,
-        hi: `दुकान का स्टॉक जांचा जा रहा है। मैगी और दूध का स्टॉक खत्म होने वाला है।`,
-        gu: `સ્ટોકની સ્થિતિ તપાસી રહ્યા છીએ. મેગી અને દૂધનો સ્ટોક ઓછો છે.`
+        en:
+          lowCount > 0
+            ? `You have ${lowCount} low stock alerts including ${lowNames}.`
+            : 'All store inventory items are above minimum reorder levels.',
+        hi:
+          lowCount > 0
+            ? `दुकान में ${lowCount} सामान कम स्टॉक पर हैं, जैसे ${lowNames}।`
+            : 'दुकान का सारा स्टॉक पर्याप्त है।',
+        gu:
+          lowCount > 0
+            ? `દુકાનમાં ${lowCount} વસ્તુઓ ઓછા સ્ટોકમાં છે, જેમ કે ${lowNames}.`
+            : 'દુકાનનો બધો સ્ટોક પૂરતો છે.'
       }
     };
   }
@@ -586,12 +639,14 @@ function fallbackIndianRetailParser(
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { text, language = 'en', context } = body;
+    const rawText = typeof body.text === 'string' ? body.text : body.transcript;
+    const { language = 'en', context } = body;
 
-    if (!text || typeof text !== 'string') {
+    if (!rawText || typeof rawText !== 'string' || !rawText.trim()) {
       return NextResponse.json({ error: 'Text prompt is required' }, { status: 400 });
     }
 
+    const text = rawText.trim();
     const apiKey = process.env.GEMINI_API_KEY;
 
     // If Gemini API key is configured and valid, use Gemini SDK with rich store context
@@ -600,19 +655,30 @@ export async function POST(req: NextRequest) {
         const genAI = new GoogleGenerativeAI(apiKey);
         const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
 
-        const ctxSales = context?.todaySales ?? 3080;
-        const ctxExpenses = context?.todayExpenses ?? 320;
-        const ctxUdhaar = context?.totalUdhaar ?? 3150;
-        const ctxProfit = context?.estimatedProfit ?? 620;
+        const ctxSales = context?.todaySales ?? 0;
+        const ctxExpenses = context?.todayExpenses ?? 0;
+        const ctxUdhaar = context?.totalUdhaar ?? 0;
+        const ctxProfit = context?.estimatedProfit ?? 0;
+        const ctxLowCount = context?.lowStockCount ?? 0;
+        const ctxLowNames = Array.isArray(context?.lowStockNames) ? context.lowStockNames.join(', ') : '';
+        const ctxPage = context?.currentPage || '/dashboard';
+        const customerSummary = context?.customerBalances
+          ? Object.entries(context.customerBalances)
+              .slice(0, 8)
+              .map(([name, bal]) => `${name} (₹${bal})`)
+              .join(', ')
+          : 'None';
 
         const systemPrompt = `
 You are Vendora's AI Business Assistant for Indian shopkeepers and Kirana merchants.
+Active App Screen: ${ctxPage}
 Current Store Live Numbers:
 - Today's Total Sales: ₹${ctxSales}
 - Today's Expenses: ₹${ctxExpenses}
 - Total Pending Customer Udhaar: ₹${ctxUdhaar}
 - Estimated Gross Profit: ₹${ctxProfit}
-- Key Customers: Ramesh Patel (Pending: ₹500), Suresh Sharma (Pending: ₹800), Dinesh Bhai Sharmaji (Pending: ₹1500)
+- Low Stock Alerts: ${ctxLowCount} (${ctxLowNames || 'none'})
+- Top Pending Customers: ${customerSummary}
 
 Your task is to analyze natural language voice commands spoken in Hindi, Hinglish, Gujarati, or English.
 CRITICAL RULES:
@@ -673,10 +739,10 @@ You MUST output strictly parseable JSON without markdown formatting:
     // Default fast local parser with live store context
     const fallbackResult = fallbackIndianRetailParser(text, language, context);
     return NextResponse.json(fallbackResult);
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('Assistant API error:', err);
     return NextResponse.json(
-      { error: err.message || 'Internal server error in voice assistant' },
+      { error: err instanceof Error ? err.message : 'Internal server error in voice assistant' },
       { status: 500 }
     );
   }

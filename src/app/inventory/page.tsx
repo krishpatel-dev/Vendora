@@ -49,6 +49,9 @@ export default function InventoryPage() {
 
   useEffect(() => {
     loadData();
+    const onUpdated = () => loadData();
+    window.addEventListener('vendora:data-updated', onUpdated);
+    return () => window.removeEventListener('vendora:data-updated', onUpdated);
   }, []);
 
   const handleAddProduct = (e: React.FormEvent) => {

@@ -66,3 +66,15 @@ export interface AssistantMessage {
   status: 'pending_confirmation' | 'confirmed' | 'rejected' | 'completed';
   created_at: string;
 }
+
+export type VoiceActivityStatus = 'completed' | 'awaiting_confirmation' | 'cancelled' | 'error';
+
+export interface VoiceActivityItem {
+  id: string;
+  command: string;
+  intent: IntentType;
+  summary: string;
+  status: VoiceActivityStatus;
+  timestamp: string;
+  page?: string;
+}

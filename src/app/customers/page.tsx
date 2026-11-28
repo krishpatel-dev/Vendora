@@ -66,6 +66,9 @@ export default function CustomersPage() {
 
   useEffect(() => {
     setCustomers(repository.getCustomers());
+    const onUpdated = () => setCustomers(repository.getCustomers());
+    window.addEventListener('vendora:data-updated', onUpdated);
+    return () => window.removeEventListener('vendora:data-updated', onUpdated);
   }, []);
 
   const handleSelectCustomer = (customer: Customer) => {

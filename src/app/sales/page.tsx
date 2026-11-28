@@ -55,6 +55,9 @@ export default function SalesPage() {
 
   useEffect(() => {
     loadData();
+    const onUpdated = () => loadData();
+    window.addEventListener('vendora:data-updated', onUpdated);
+    return () => window.removeEventListener('vendora:data-updated', onUpdated);
   }, []);
 
   const now = new Date();

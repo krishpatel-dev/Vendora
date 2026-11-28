@@ -22,7 +22,10 @@ export default function ReportsPage() {
   const yesterdayStr = new Date(Date.now() - 86400000).toISOString().split('T')[0];
 
   useEffect(() => {
-    setReport(repository.generateDailyReport(selectedDate));
+    const refresh = () => setReport(repository.generateDailyReport(selectedDate));
+    refresh();
+    window.addEventListener('vendora:data-updated', refresh);
+    return () => window.removeEventListener('vendora:data-updated', refresh);
   }, [selectedDate]);
 
   const handlePrint = () => {

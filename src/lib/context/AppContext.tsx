@@ -2,6 +2,7 @@
 
 import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
 import { Language, Business, Profile } from '@/types/database';
+import { VoiceActivityItem } from '@/types/assistant';
 import { translations } from '@/lib/i18n/translations';
 import { initialDemoBusiness, initialDemoProfile } from '@/lib/data/mockData';
 import { syncEngine } from '@/lib/offline/sync';
@@ -20,8 +21,14 @@ interface AppContextType {
   syncOfflineData: () => Promise<void>;
   isVoiceOpen: boolean;
   setIsVoiceOpen: (val: boolean) => void;
+  isVoiceListening: boolean;
+  setIsVoiceListening: (val: boolean) => void;
   openVoiceAssistantWithPrompt?: (prompt?: string) => void;
   initialPrompt?: string;
+  clearInitialPrompt: () => void;
+  voiceHistory: VoiceActivityItem[];
+  logVoiceActivity: (item: VoiceActivityItem) => void;
+  clearVoiceHistory: () => void;
   business: Business;
   profile: Profile;
   formatCurrency: (amount: number) => string;
@@ -30,23 +37,27 @@ interface AppContextType {
   toast: { message: string; type: 'success' | 'error' | 'info' } | null;
 }
 
+const VOICE_HISTORY_KEY = 'vendora_voice_history';
+
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<'dark' | 'light'>('dark');
+  const [theme, setThemeState] = useState<'dark' | 'light'>('light');
   const [language, setLanguageState] = useState<Language>('en');
   const [isDemoMode, setIsDemoModeState] = useState<boolean>(true);
   const [isOnline, setIsOnline] = useState<boolean>(true);
   const [pendingSyncCount, setPendingSyncCount] = useState<number>(0);
   const [isVoiceOpen, setIsVoiceOpen] = useState<boolean>(false);
+  const [isVoiceListening, setIsVoiceListening] = useState<boolean>(false);
   const [initialPrompt, setInitialPrompt] = useState<string | undefined>(undefined);
+  const [voiceHistory, setVoiceHistory] = useState<VoiceActivityItem[]>([]);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
 
-  // Load preferences from localStorage on mount
+  // Load preferences and persisted voice history on mount
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const savedTheme = localStorage.getItem('vendora_theme') as 'dark' | 'light' | null;
-      const initialTheme = savedTheme || 'dark';
+      const initialTheme = savedTheme || 'light';
       setThemeState(initialTheme);
       document.documentElement.classList.toggle('dark', initialTheme === 'dark');
 
@@ -60,7 +71,18 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setIsDemoModeState(savedDemo === 'true');
       }
 
-      // Subscribe to offline sync engine
+      try {
+        const savedHistory = localStorage.getItem(VOICE_HISTORY_KEY);
+        if (savedHistory) {
+          const parsed = JSON.parse(savedHistory);
+          if (Array.isArray(parsed)) {
+            setVoiceHistory(parsed.slice(0, 20));
+          }
+        }
+      } catch {
+        // ignore storage parse error
+      }
+
       const unsubscribe = syncEngine.subscribe((online, pendingCount) => {
         setIsOnline(online);
         setPendingSyncCount(pendingCount);
@@ -79,8 +101,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
 
   const toggleTheme = () => {
-    const next = theme === 'dark' ? 'light' : 'dark';
-    setTheme(next);
+    setTheme(theme === 'dark' ? 'light' : 'dark');
   };
 
   const setLanguage = (lang: Language) => {
@@ -107,6 +128,35 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setIsVoiceOpen(true);
   };
 
+  const clearInitialPrompt = () => {
+    setInitialPrompt(undefined);
+  };
+
+  const logVoiceActivity = (item: VoiceActivityItem) => {
+    setVoiceHistory(prev => {
+      const idx = prev.findIndex(existing => existing.id === item.id);
+      const next =
+        idx >= 0
+          ? prev.map(existing => (existing.id === item.id ? item : existing))
+          : [item, ...prev].slice(0, 20);
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem(VOICE_HISTORY_KEY, JSON.stringify(next));
+        } catch {
+          // ignore storage quota errors
+        }
+      }
+      return next;
+    });
+  };
+
+  const clearVoiceHistory = () => {
+    setVoiceHistory([]);
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem(VOICE_HISTORY_KEY);
+    }
+  };
+
   const showToast = (message: string, type: 'success' | 'error' | 'info' = 'success') => {
     setToast({ message, type });
     setTimeout(() => {
@@ -127,18 +177,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     try {
       window.speechSynthesis.cancel();
       const utterance = new SpeechSynthesisUtterance(text);
-      if (lang === 'hi') {
-        utterance.lang = 'hi-IN';
-      } else if (lang === 'gu') {
-        utterance.lang = 'gu-IN';
-      } else {
-        utterance.lang = 'en-IN';
-      }
+      utterance.lang = lang === 'hi' ? 'hi-IN' : lang === 'gu' ? 'gu-IN' : 'en-IN';
       utterance.rate = 1.0;
       utterance.pitch = 1.0;
       window.speechSynthesis.speak(utterance);
-    } catch (e) {
-      console.warn('Speech synthesis error:', e);
+    } catch {
+      // ignore synthesis errors
     }
   };
 
@@ -160,8 +204,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
         syncOfflineData,
         isVoiceOpen,
         setIsVoiceOpen,
+        isVoiceListening,
+        setIsVoiceListening,
         openVoiceAssistantWithPrompt,
         initialPrompt,
+        clearInitialPrompt,
+        voiceHistory,
+        logVoiceActivity,
+        clearVoiceHistory,
         business: initialDemoBusiness,
         profile: initialDemoProfile,
         formatCurrency,

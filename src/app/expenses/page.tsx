@@ -44,6 +44,9 @@ export default function ExpensesPage() {
 
   useEffect(() => {
     loadData();
+    const onUpdated = () => loadData();
+    window.addEventListener('vendora:data-updated', onUpdated);
+    return () => window.removeEventListener('vendora:data-updated', onUpdated);
   }, []);
 
   const handleAddExpense = (e: React.FormEvent) => {

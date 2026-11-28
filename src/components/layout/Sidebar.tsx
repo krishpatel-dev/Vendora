@@ -15,6 +15,7 @@ import {
   FileSpreadsheet,
   Settings,
   Store,
+  Mic,
   X
 } from 'lucide-react';
 
@@ -29,6 +30,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
 
   const navItems = [
     { name: t.nav.dashboard, href: '/dashboard', icon: LayoutDashboard },
+    { name: t.nav.assistant, href: '/assistant', icon: Mic },
     { name: t.nav.sales, href: '/sales', icon: TrendingUp },
     { name: t.nav.expenses, href: '/expenses', icon: CreditCard },
     { name: t.nav.customers, href: '/customers', icon: Users },

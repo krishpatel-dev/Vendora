@@ -2,12 +2,19 @@ import { IntentAnalysisResult } from '@/types/assistant';
 import { repository } from '@/lib/data/repository';
 import { syncEngine } from '@/lib/offline/sync';
 import { DEMO_BUSINESS_ID } from '@/lib/data/mockData';
+import { PaymentMethod } from '@/types/database';
 
 export interface ExecutionResult {
   success: boolean;
   message: string;
-  data?: any;
+  data?: unknown;
   whatsappUrl?: string;
+}
+
+function notifyStoreDataUpdated() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('vendora:data-updated'));
+  }
 }
 
 export async function executeConfirmedIntent(
@@ -67,6 +74,7 @@ export async function executeConfirmedIntent(
         });
 
         const updatedCustomer = repository.getCustomerById(targetCustomer.id);
+        notifyStoreDataUpdated();
 
         return {
           success: true,
@@ -104,6 +112,7 @@ export async function executeConfirmedIntent(
         });
 
         const updatedCustomer = repository.getCustomerById(targetCustomer.id);
+        notifyStoreDataUpdated();
 
         return {
           success: true,
@@ -155,6 +164,7 @@ export async function executeConfirmedIntent(
         );
 
         await syncEngine.queueOperation(DEMO_BUSINESS_ID, 'ADD_SALE', { sale });
+        notifyStoreDataUpdated();
 
         return {
           success: true,
@@ -173,12 +183,13 @@ export async function executeConfirmedIntent(
           business_id: DEMO_BUSINESS_ID,
           category: entities.category || 'Shop Maintenance',
           amount,
-          payment_method: (entities.payment_method as any) || 'cash',
+          payment_method: (entities.payment_method as PaymentMethod) || 'cash',
           description: entities.notes || 'Voice recorded expense',
           expense_date: new Date().toISOString().split('T')[0]
         });
 
         await syncEngine.queueOperation(DEMO_BUSINESS_ID, 'ADD_EXPENSE', { expense });
+        notifyStoreDataUpdated();
 
         return {
           success: true,
@@ -199,6 +210,7 @@ export async function executeConfirmedIntent(
         ) || products[0];
 
         const updated = repository.updateStock(product.id, qty, 'Stock added via voice');
+        notifyStoreDataUpdated();
 
         return {
           success: true,
@@ -237,11 +249,11 @@ export async function executeConfirmedIntent(
           message: analysis.confirmation_prompt[language] || analysis.confirmation_prompt.en || 'Operation acknowledged.'
         };
     }
-  } catch (error: any) {
+  } catch (error: unknown) {
     console.error('Executor error:', error);
     return {
       success: false,
-      message: error.message || 'Failed to execute transaction.'
+      message: error instanceof Error ? error.message : 'Failed to execute transaction.'
     };
   }
 }
