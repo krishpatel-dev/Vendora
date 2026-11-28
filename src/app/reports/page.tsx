@@ -134,7 +134,7 @@ export default function ReportsPage() {
 
           {/* Payment Mode Breakdown */}
           <div className="space-y-3">
-            <h3 className="font-bold text-sm uppercase tracking-wider text-slate-400">
+            <h3 className="font-bold text-sm uppercase tracking-wider text-slate-400 dark:text-[#8A8F98]">
               Payment Mode Collection Breakdown
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs font-semibold">
@@ -155,15 +155,15 @@ export default function ReportsPage() {
 
           {/* Udhaar Ledger Settlement for the Day */}
           <div className="space-y-3">
-            <h3 className="font-bold text-sm uppercase tracking-wider text-slate-400">
+            <h3 className="font-bold text-sm uppercase tracking-wider text-slate-400 dark:text-[#8A8F98]">
               Customer Udhaar Movement Today
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs font-semibold">
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100 flex justify-between items-center">
+              <div className="p-4 rounded-2xl bg-amber-50/60 dark:bg-amber-950/30 border border-amber-100 dark:border-amber-800/40 flex justify-between items-center text-slate-800 dark:text-[#EDEEF0]">
                 <span>New Udhaar Extended to Customers:</span>
                 <span className="text-sm font-bold text-amber-800 dark:text-amber-300 font-mono tabular-nums"><AnimatedNumber value={report.total_credit_given} prefix="₹" /></span>
               </div>
-              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100 flex justify-between items-center">
+              <div className="p-4 rounded-2xl bg-emerald-50/60 dark:bg-emerald-950/30 border border-emerald-100 dark:border-emerald-800/40 flex justify-between items-center text-slate-800 dark:text-[#EDEEF0]">
                 <span>Udhaar Payments Recovered Today:</span>
                 <span className="text-sm font-bold text-emerald-700 dark:text-[#4ADE80] font-mono tabular-nums"><AnimatedNumber value={report.total_credit_collected} prefix="₹" /></span>
               </div>
