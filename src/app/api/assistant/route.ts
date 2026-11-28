@@ -60,6 +60,21 @@ const IntentSchema = z.object({
   })
 });
 
+interface PeriodQueryContext {
+  kind: 'today' | 'yesterday' | 'days' | 'all';
+  days?: number;
+  labelEn: string;
+  labelHi: string;
+  labelGu: string;
+  sales: number;
+  expenses: number;
+  profit: number;
+  creditGiven: number;
+  creditRepaid: number;
+  udhaarPending: number;
+  customerPeriodBalances?: Record<string, { creditGiven: number; creditRepaid: number; netPending: number }>;
+}
+
 interface StoreContext {
   todaySales?: number;
   todayExpenses?: number;
@@ -70,6 +85,7 @@ interface StoreContext {
   lowStockNames?: string[];
   productNames?: string[];
   currentPage?: string;
+  periodQuery?: PeriodQueryContext;
 }
 
 // Fallback high-accuracy Indian Retail NLP parser
@@ -101,8 +117,9 @@ function fallbackIndianRetailParser(
   const totalUdhaar = ctx?.totalUdhaar ?? 0;
   const estimatedProfit = ctx?.estimatedProfit ?? Math.max(0, Math.round(todaySales * 0.22 - todayExpenses * 0.3));
 
-  // Extract any numeric amount mentioned in the speech
-  const amountMatch = normalized.match(/(\d+)/);
+  // Extract numeric transaction amount (ignoring duration numbers like "7 din" / "30 days")
+  const textWithoutDurations = normalized.replace(/\b\d+\s*(?:din|dino|dinon|day|days|hafta|hafte|week|weeks|mahina|mahine|month|months)\b/g, ' ');
+  const amountMatch = textWithoutDurations.match(/(\d+)/);
   const detectedAmount = amountMatch ? parseInt(amountMatch[1], 10) : undefined;
 
   // Extract customer name dynamically from store context first, then common defaults
@@ -226,23 +243,70 @@ function fallbackIndianRetailParser(
     normalized.includes('ખાતું');
 
   if (isUdhaarQuery) {
+    const pq = ctx?.periodQuery;
+    const isSpecificWindow = pq && pq.kind !== 'all';
+
     if (customerName) {
-      const custBalance = ctx?.customerBalances?.[customerName] ?? (customerName.includes('Ramesh') ? 500 : customerName.includes('Suresh') ? 800 : 1500);
+      const custLifetime = ctx?.customerBalances?.[customerName] ?? (customerName.includes('Ramesh') ? 500 : customerName.includes('Suresh') ? 800 : 1500);
+      if (isSpecificWindow) {
+        const custPeriod = pq.customerPeriodBalances?.[customerName];
+        const pNet = custPeriod?.netPending ?? 0;
+        const pGiven = custPeriod?.creditGiven ?? 0;
+        const pRepaid = custPeriod?.creditRepaid ?? 0;
+        return {
+          intent: 'CHECK_UDHAAR',
+          confidence: 0.98,
+          language: effectiveLang,
+          entities: { customer_name: customerName, amount: pNet },
+          requires_confirmation: false,
+          confirmation_prompt: {
+            en: `${customerName} had ₹${pGiven.toLocaleString('en-IN')} udhaar given and ₹${pRepaid.toLocaleString('en-IN')} repaid ${pq.labelEn}, leaving ₹${pNet.toLocaleString('en-IN')} pending for that period (total khata balance: ₹${custLifetime.toLocaleString('en-IN')}).`,
+            hi: `${pq.labelHi} ${customerName} को ₹${pGiven.toLocaleString('en-IN')} उधार दिया गया और ₹${pRepaid.toLocaleString('en-IN')} जमा हुआ, यानी इस अवधि का ₹${pNet.toLocaleString('en-IN')} बाकी है (कुल खाता बाकी: ₹${custLifetime.toLocaleString('en-IN')})।`,
+            gu: `${pq.labelGu} ${customerName} ને ₹${pGiven.toLocaleString('en-IN')} ઉધાર અપાયું અને ₹${pRepaid.toLocaleString('en-IN')} જમા થયું, એટલે આ સમયગાળાનું ₹${pNet.toLocaleString('en-IN')} બાકી છે (કુલ બાકી: ₹${custLifetime.toLocaleString('en-IN')}).`
+          },
+          spoken_response: {
+            en: `${pq.labelEn}, ${customerName}'s net pending udhaar is ₹${pNet.toLocaleString('en-IN')}, out of ₹${custLifetime.toLocaleString('en-IN')} total balance.`,
+            hi: `${pq.labelHi} ${customerName} का नेट उधार ₹${pNet.toLocaleString('en-IN')} बाकी है। कुल खाता बाकी ₹${custLifetime.toLocaleString('en-IN')} है।`,
+            gu: `${pq.labelGu} ${customerName} નું બાકી ઉધાર ₹${pNet.toLocaleString('en-IN')} છે.`
+          }
+        };
+      }
+
       return {
         intent: 'CHECK_UDHAAR',
         confidence: 0.98,
         language: effectiveLang,
-        entities: { customer_name: customerName, amount: custBalance },
+        entities: { customer_name: customerName, amount: custLifetime },
         requires_confirmation: false,
         confirmation_prompt: {
-          en: `${customerName}'s outstanding balance is ₹${custBalance.toLocaleString('en-IN')}.`,
-          hi: `${customerName} का कुल बाकी उधार ₹${custBalance.toLocaleString('en-IN')} है।`,
-          gu: `${customerName}નું બાકી ઉધાર ₹${custBalance.toLocaleString('en-IN')} છે.`
+          en: `${customerName}'s outstanding balance is ₹${custLifetime.toLocaleString('en-IN')}.`,
+          hi: `${customerName} का कुल बाकी उधार ₹${custLifetime.toLocaleString('en-IN')} है।`,
+          gu: `${customerName}નું બાકી ઉધાર ₹${custLifetime.toLocaleString('en-IN')} છે.`
         },
         spoken_response: {
-          en: `${customerName}'s pending balance is ₹${custBalance.toLocaleString('en-IN')}.`,
-          hi: `${customerName} का कुल बाकी उधार ₹${custBalance.toLocaleString('en-IN')} है।`,
-          gu: `${customerName}નું બાકી ઉધાર ₹${custBalance.toLocaleString('en-IN')} છે.`
+          en: `${customerName}'s pending balance is ₹${custLifetime.toLocaleString('en-IN')}.`,
+          hi: `${customerName} का कुल बाकी उधार ₹${custLifetime.toLocaleString('en-IN')} है।`,
+          gu: `${customerName}નું બાકી ઉધાર ₹${custLifetime.toLocaleString('en-IN')} છે.`
+        }
+      };
+    }
+
+    if (isSpecificWindow) {
+      return {
+        intent: 'CHECK_UDHAAR',
+        confidence: 0.98,
+        language: effectiveLang,
+        entities: { amount: pq.udhaarPending },
+        requires_confirmation: false,
+        confirmation_prompt: {
+          en: `Customer udhaar ${pq.labelEn}: ₹${pq.udhaarPending.toLocaleString('en-IN')} net pending (₹${pq.creditGiven.toLocaleString('en-IN')} extended minus ₹${pq.creditRepaid.toLocaleString('en-IN')} repaid). Lifetime total pending: ₹${totalUdhaar.toLocaleString('en-IN')}.`,
+          hi: `${pq.labelHi} कुल ₹${pq.udhaarPending.toLocaleString('en-IN')} उधार बाकी है (₹${pq.creditGiven.toLocaleString('en-IN')} नया उधार दिया गया, ₹${pq.creditRepaid.toLocaleString('en-IN')} वापस मिला)। कुल लाइफटाइम बकाया: ₹${totalUdhaar.toLocaleString('en-IN')}।`,
+          gu: `${pq.labelGu} કુલ ₹${pq.udhaarPending.toLocaleString('en-IN')} ઉધાર બાકી છે (₹${pq.creditGiven.toLocaleString('en-IN')} અપાયું, ₹${pq.creditRepaid.toLocaleString('en-IN')} પરત મળ્યું). કુલ બાકી: ₹${totalUdhaar.toLocaleString('en-IN')}.`
+        },
+        spoken_response: {
+          en: `${pq.labelEn}, net pending udhaar is ₹${pq.udhaarPending.toLocaleString('en-IN')} from ₹${pq.creditGiven.toLocaleString('en-IN')} credit given. Overall lifetime udhaar is ₹${totalUdhaar.toLocaleString('en-IN')}.`,
+          hi: `${pq.labelHi} ₹${pq.udhaarPending.toLocaleString('en-IN')} उधार बाकी है। कुल बकाया ₹${totalUdhaar.toLocaleString('en-IN')} है।`,
+          gu: `${pq.labelGu} ₹${pq.udhaarPending.toLocaleString('en-IN')} ઉધાર બાકી છે.`
         }
       };
     }
@@ -319,24 +383,30 @@ function fallbackIndianRetailParser(
     (normalized.includes('aaj') && normalized.includes('total') && normalized.includes('kitn'));
 
   if (isSalesQuery) {
+    const pq = ctx?.periodQuery;
+    const salesAmt = pq ? pq.sales : todaySales;
+    const lblEn = pq ? pq.labelEn : 'today';
+    const lblHi = pq ? pq.labelHi : 'आज';
+    const lblGu = pq ? pq.labelGu : 'આજે';
+
     return {
       intent: 'CHECK_SALES',
       confidence: 0.98,
       language: effectiveLang,
       entities: {
-        amount: todaySales,
+        amount: salesAmt,
         date: new Date().toISOString().split('T')[0]
       },
       requires_confirmation: false,
       confirmation_prompt: {
-        en: `Today's total sales is ₹${todaySales.toLocaleString('en-IN')}.`,
-        hi: `आज की कुल बिक्री ₹${todaySales.toLocaleString('en-IN')} हुई है।`,
-        gu: `આજનું કુલ વેચાણ ₹${todaySales.toLocaleString('en-IN')} થયું છે.`
+        en: `Total sales ${lblEn} is ₹${salesAmt.toLocaleString('en-IN')}.`,
+        hi: `${lblHi} की कुल बिक्री ₹${salesAmt.toLocaleString('en-IN')} हुई है।`,
+        gu: `${lblGu} કુલ વેચાણ ₹${salesAmt.toLocaleString('en-IN')} થયું છે.`
       },
       spoken_response: {
-        en: `Today's total sales is ₹${todaySales.toLocaleString('en-IN')}.`,
-        hi: `आज की कुल बिक्री ₹${todaySales.toLocaleString('en-IN')} हुई है।`,
-        gu: `આજનું કુલ વેચાણ ₹${todaySales.toLocaleString('en-IN')} થયું છે.`
+        en: `Total sales ${lblEn} is ₹${salesAmt.toLocaleString('en-IN')}.`,
+        hi: `${lblHi} की कुल बिक्री ₹${salesAmt.toLocaleString('en-IN')} हुई है।`,
+        gu: `${lblGu} કુલ વેચાણ ₹${salesAmt.toLocaleString('en-IN')} થયું છે.`
       }
     };
   }
@@ -409,23 +479,29 @@ function fallbackIndianRetailParser(
     normalized.includes('ખર્ચ');
 
   if (isExpenseQuery) {
+    const pq = ctx?.periodQuery;
+    const expAmt = pq ? pq.expenses : todayExpenses;
+    const lblEn = pq ? pq.labelEn : 'today';
+    const lblHi = pq ? pq.labelHi : 'आज';
+    const lblGu = pq ? pq.labelGu : 'આજે';
+
     return {
       intent: 'CHECK_EXPENSES',
       confidence: 0.98,
       language: effectiveLang,
       entities: {
-        amount: todayExpenses
+        amount: expAmt
       },
       requires_confirmation: false,
       confirmation_prompt: {
-        en: `Today's recorded business expenses total ₹${todayExpenses.toLocaleString('en-IN')}.`,
-        hi: `आज का कुल खर्च ₹${todayExpenses.toLocaleString('en-IN')} हुआ है।`,
-        gu: `આજનો કુલ ખર્ચ ₹${todayExpenses.toLocaleString('en-IN')} થયો છે.`
+        en: `Recorded business expenses ${lblEn} total ₹${expAmt.toLocaleString('en-IN')}.`,
+        hi: `${lblHi} का कुल खर्च ₹${expAmt.toLocaleString('en-IN')} हुआ है।`,
+        gu: `${lblGu} કુલ ખર્ચ ₹${expAmt.toLocaleString('en-IN')} થયો છે.`
       },
       spoken_response: {
-        en: `Today's recorded business expenses total ₹${todayExpenses.toLocaleString('en-IN')}.`,
-        hi: `आज का कुल खर्च ₹${todayExpenses.toLocaleString('en-IN')} हुआ है।`,
-        gu: `આજનો કુલ ખર્ચ ₹${todayExpenses.toLocaleString('en-IN')} થયો છે.`
+        en: `Recorded business expenses ${lblEn} total ₹${expAmt.toLocaleString('en-IN')}.`,
+        hi: `${lblHi} का कुल खर्च ₹${expAmt.toLocaleString('en-IN')} हुआ है।`,
+        gu: `${lblGu} કુલ ખર્ચ ₹${expAmt.toLocaleString('en-IN')} થયો છે.`
       }
     };
   }
@@ -444,21 +520,27 @@ function fallbackIndianRetailParser(
     normalized.includes('નફો');
 
   if (isProfitQuery) {
+    const pq = ctx?.periodQuery;
+    const profAmt = pq ? pq.profit : estimatedProfit;
+    const lblEn = pq ? pq.labelEn : 'today';
+    const lblHi = pq ? pq.labelHi : 'आज';
+    const lblGu = pq ? pq.labelGu : 'આજે';
+
     return {
       intent: 'GET_BUSINESS_INSIGHT',
       confidence: 0.98,
       language: effectiveLang,
-      entities: { amount: estimatedProfit },
+      entities: { amount: profAmt },
       requires_confirmation: false,
       confirmation_prompt: {
-        en: `Today's estimated gross profit is ₹${estimatedProfit.toLocaleString('en-IN')}.`,
-        hi: `आज का अनुमानित ग्रॉस मुनाफा ₹${estimatedProfit.toLocaleString('en-IN')} है।`,
-        gu: `આજનો અંદાજિત નફો ₹${estimatedProfit.toLocaleString('en-IN')} છે.`
+        en: `Estimated gross profit ${lblEn} is ₹${profAmt.toLocaleString('en-IN')}.`,
+        hi: `${lblHi} का अनुमानित ग्रॉस मुनाफा ₹${profAmt.toLocaleString('en-IN')} है।`,
+        gu: `${lblGu} અંદાજિત નફો ₹${profAmt.toLocaleString('en-IN')} છે.`
       },
       spoken_response: {
-        en: `Today's estimated gross profit is approximately ₹${estimatedProfit.toLocaleString('en-IN')} based on sales and purchase costs.`,
-        hi: `बिक्री और खरीद लागत के आधार पर आज का अनुमानित मुनाफा ₹${estimatedProfit.toLocaleString('en-IN')} है।`,
-        gu: `વેચાણ અને ખરીદી મુજબ આજનો અંદાજિત નફો આશરે ₹${estimatedProfit.toLocaleString('en-IN')} છે.`
+        en: `Estimated gross profit ${lblEn} is approximately ₹${profAmt.toLocaleString('en-IN')} based on sales and purchase costs.`,
+        hi: `बिक्री और खरीद लागत के आधार पर ${lblHi} का अनुमानित मुनाफा ₹${profAmt.toLocaleString('en-IN')} है।`,
+        gu: `વેચાણ અને ખરીદી મુજબ ${lblGu} અંદાજિત નફો આશરે ₹${profAmt.toLocaleString('en-IN')} છે.`
       }
     };
   }
@@ -672,16 +754,26 @@ export async function POST(req: NextRequest) {
               .join(', ')
           : 'None';
 
+        const periodSection = context?.periodQuery
+          ? `\nRequested Timeframe Metrics (${context.periodQuery.labelEn}):
+- Sales (${context.periodQuery.labelEn}): ₹${context.periodQuery.sales}
+- Expenses (${context.periodQuery.labelEn}): ₹${context.periodQuery.expenses}
+- Estimated Profit (${context.periodQuery.labelEn}): ₹${context.periodQuery.profit}
+- New Udhaar Given (${context.periodQuery.labelEn}): ₹${context.periodQuery.creditGiven}
+- Udhaar Repaid (${context.periodQuery.labelEn}): ₹${context.periodQuery.creditRepaid}
+- Net Udhaar Pending for this timeframe: ₹${context.periodQuery.udhaarPending}`
+          : '';
+
         const systemPrompt = `
 You are Vendora's AI Business Assistant for Indian shopkeepers and Kirana merchants.
 Active App Screen: ${ctxPage}
 Current Store Live Numbers:
 - Today's Total Sales: ₹${ctxSales}
 - Today's Expenses: ₹${ctxExpenses}
-- Total Pending Customer Udhaar: ₹${ctxUdhaar}
-- Estimated Gross Profit: ₹${ctxProfit}
+- Total Lifetime Pending Customer Udhaar: ₹${ctxUdhaar}
+- Estimated Gross Profit Today: ₹${ctxProfit}
 - Low Stock Alerts: ${ctxLowCount} (${ctxLowNames || 'none'})
-- Top Pending Customers: ${customerSummary}
+- Top Pending Customers: ${customerSummary}${periodSection}
 
 Your task is to analyze natural language voice commands spoken in Hindi, Hinglish, Gujarati, or English.
 CRITICAL RULES:

@@ -45,13 +45,112 @@ const IDLE_BARS = Array.from({ length: BAR_COUNT }, (_, i) => {
   return Number((0.18 + (1 - dist) * 0.14).toFixed(2));
 });
 
-function buildLiveStoreContext(currentPage: string) {
+export interface PeriodQueryContext {
+  kind: 'today' | 'yesterday' | 'days' | 'all';
+  days?: number;
+  labelEn: string;
+  labelHi: string;
+  labelGu: string;
+  sales: number;
+  expenses: number;
+  profit: number;
+  creditGiven: number;
+  creditRepaid: number;
+  udhaarPending: number;
+  customerPeriodBalances: Record<string, { creditGiven: number; creditRepaid: number; netPending: number }>;
+}
+
+function detectRequestedTimeframe(text: string): {
+  kind: 'today' | 'yesterday' | 'days' | 'all';
+  days?: number;
+  labelEn: string;
+  labelHi: string;
+  labelGu: string;
+} | null {
+  const lower = text.toLowerCase();
+
+  // Check explicit N days / weeks / months
+  const dayMatch = lower.match(/(\d+)\s*(?:din|dino|dinon|day|days)\b/i);
+  if (dayMatch) {
+    const days = Math.max(1, parseInt(dayMatch[1], 10));
+    return {
+      kind: 'days',
+      days,
+      labelEn: `in the last ${days} days`,
+      labelHi: `पिछले ${days} दिनों में`,
+      labelGu: `છેલ્લા ${days} દિવસમાં`
+    };
+  }
+
+  const weekMatch = lower.match(/(\d+)?\s*(?:hafta|hafte|week|weeks)\b/i);
+  if (weekMatch) {
+    const weeks = weekMatch[1] ? Math.max(1, parseInt(weekMatch[1], 10)) : 1;
+    const days = weeks * 7;
+    return {
+      kind: 'days',
+      days,
+      labelEn: weeks === 1 ? 'in the last 7 days' : `in the last ${days} days`,
+      labelHi: `पिछले ${days} दिनों में`,
+      labelGu: `છેલ્લા ${days} દિવસમાં`
+    };
+  }
+
+  const monthMatch = lower.match(/(\d+)?\s*(?:mahina|mahine|month|months)\b/i);
+  if (monthMatch) {
+    const months = monthMatch[1] ? Math.max(1, parseInt(monthMatch[1], 10)) : 1;
+    const days = months * 30;
+    return {
+      kind: 'days',
+      days,
+      labelEn: `in the last ${days} days`,
+      labelHi: `पिछले ${days} दिनों में`,
+      labelGu: `છેલ્લા ${days} દિવસમાં`
+    };
+  }
+
+  if (/\b(yesterday|kal|beete\s+kal|कल|ગઈકાલે)\b/i.test(lower)) {
+    return {
+      kind: 'yesterday',
+      days: 1,
+      labelEn: 'yesterday',
+      labelHi: 'कल',
+      labelGu: 'ગઈકાલે'
+    };
+  }
+
+  if (/\b(today|aaj|aaje|आज|આજે)\b/i.test(lower)) {
+    return {
+      kind: 'today',
+      days: 1,
+      labelEn: 'today',
+      labelHi: 'आज',
+      labelGu: 'આજે'
+    };
+  }
+
+  if (/\b(all\s*time|lifetime|overall|total\s+ab\s+tak|hamesha)\b/i.test(lower)) {
+    return {
+      kind: 'all',
+      labelEn: 'across all time',
+      labelHi: 'अब तक कुल',
+      labelGu: 'અત્યાર સુધીમાં કુલ'
+    };
+  }
+
+  return null;
+}
+
+function buildLiveStoreContext(currentPage: string, commandText = '') {
   const customers = repository.getCustomers();
   const products = repository.getProducts();
   const sales = repository.getSales();
   const expenses = repository.getExpenses();
+  const transactions = repository.getCustomerTransactions();
 
-  const todayStr = new Date().toISOString().split('T')[0];
+  const now = new Date();
+  const todayStr = now.toISOString().split('T')[0];
+  const yesterdayStr = new Date(now.getTime() - 86400000).toISOString().split('T')[0];
+
   const todaySales = sales
     .filter(s => s.created_at.startsWith(todayStr))
     .reduce((sum, s) => sum + Number(s.total_amount), 0);
@@ -69,6 +168,66 @@ function buildLiveStoreContext(currentPage: string) {
     }
   });
 
+  // Compute timeframe-specific totals when user asks about a period (e.g. "pichle 7 din mein")
+  const timeframe = detectRequestedTimeframe(commandText);
+  let periodQuery: PeriodQueryContext | undefined;
+
+  if (timeframe) {
+    const inPeriod = (isoOrDate: string) => {
+      if (timeframe.kind === 'all') return true;
+      if (timeframe.kind === 'today') return isoOrDate.startsWith(todayStr);
+      if (timeframe.kind === 'yesterday') return isoOrDate.startsWith(yesterdayStr);
+      const cutoffMs = now.getTime() - (timeframe.days || 7) * 86400000;
+      return new Date(isoOrDate).getTime() >= cutoffMs;
+    };
+
+    const pSales = sales
+      .filter(s => inPeriod(s.created_at))
+      .reduce((sum, s) => sum + Number(s.total_amount), 0);
+    const pExpenses = expenses
+      .filter(e => inPeriod(e.expense_date))
+      .reduce((sum, e) => sum + Number(e.amount), 0);
+    const pProfit = Math.max(0, Math.round(pSales * 0.22 - pExpenses * 0.3));
+
+    const pTx = transactions.filter(tx => inPeriod(tx.created_at));
+    const creditGiven = pTx
+      .filter(tx => tx.type === 'credit')
+      .reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
+    const creditRepaid = pTx
+      .filter(tx => tx.type === 'repayment')
+      .reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
+    const udhaarPending = Math.max(0, creditGiven - creditRepaid);
+
+    const customerPeriodBalances: Record<string, { creditGiven: number; creditRepaid: number; netPending: number }> = {};
+    customers.forEach(c => {
+      const custTx = pTx.filter(tx => tx.customer_id === c.id);
+      if (custTx.length > 0) {
+        const cGiven = custTx
+          .filter(tx => tx.type === 'credit')
+          .reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
+        const cRepaid = custTx
+          .filter(tx => tx.type === 'repayment')
+          .reduce((sum, tx) => sum + Number(tx.amount || 0), 0);
+        customerPeriodBalances[c.name] = {
+          creditGiven: cGiven,
+          creditRepaid: cRepaid,
+          netPending: Math.max(0, cGiven - cRepaid)
+        };
+      }
+    });
+
+    periodQuery = {
+      ...timeframe,
+      sales: pSales,
+      expenses: pExpenses,
+      profit: pProfit,
+      creditGiven,
+      creditRepaid,
+      udhaarPending,
+      customerPeriodBalances
+    };
+  }
+
   return {
     todaySales,
     todayExpenses,
@@ -77,7 +236,8 @@ function buildLiveStoreContext(currentPage: string) {
     lowStockCount: lowStock.length,
     lowStockNames: lowStock.map(p => p.name),
     customerBalances,
-    currentPage
+    currentPage,
+    periodQuery
   };
 }
 
@@ -214,7 +374,7 @@ export function useVoiceAssistant() {
       setActiveLogId(logId);
 
       try {
-        const liveContext = buildLiveStoreContext(pathname || '/dashboard');
+        const liveContext = buildLiveStoreContext(pathname || '/dashboard', cleaned);
         const res = await fetch('/api/assistant', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
