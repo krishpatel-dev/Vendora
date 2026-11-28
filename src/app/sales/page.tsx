@@ -12,11 +12,7 @@ import {
   Search,
   Printer,
   CheckCircle2,
-  Calendar,
-  X,
-  CreditCard,
-  User,
-  ShoppingBag
+  X
 } from 'lucide-react';
 
 export default function SalesPage() {
@@ -118,58 +114,68 @@ export default function SalesPage() {
   const handleCreateSale = (e: React.FormEvent) => {
     e.preventDefault();
     if (cartItems.length === 0) {
-      showToast('Please add at least one item to the bill', 'error');
+      showToast('Please add at least one product to the sale bill', 'error');
       return;
     }
 
     const selectedCust = customers.find(c => c.id === customerId);
+    const saleItems = cartItems.map(item => ({
+      product_id: item.product_id,
+      product_name: item.product_name,
+      quantity: item.quantity,
+      unit_price: item.unit_price,
+      total_price: item.total_price
+    }));
 
-    const newSale = repository.recordSale(
+    const sale = repository.recordSale(
       {
         business_id: 'demo-business-001',
-        customer_id: customerId || null,
-        customer_name: selectedCust ? selectedCust.name : (customerName || 'Walk-in Customer'),
+        customer_id: customerId || undefined,
+        customer_name: selectedCust?.name || customerName || 'Walk-in Customer',
         total_amount: cartTotal,
         payment_method: paymentMethod,
-        payment_status: paymentMethod === 'credit' ? 'pending' : 'paid',
-        notes: 'Counter sales billing'
+        payment_status: paymentMethod === 'credit' ? 'pending' : 'paid'
       },
-      cartItems
+      saleItems
     );
 
-    showToast(`Bill ${newSale.invoice_number} created successfully!`, 'success');
+    showToast(`Bill #${sale.invoice_number} created successfully!`, 'success');
     setIsModalOpen(false);
     setCartItems([]);
     setCustomerId('');
     setCustomerName('');
+    setPaymentMethod('cash');
     loadData();
+    setSelectedInvoice(sale);
   };
+
+  const totalSalesAmount = filteredSales.reduce((sum, s) => sum + Number(s.total_amount), 0);
 
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900 dark:text-[#EDEEF0] tracking-tight">
+          <h2 className="text-2xl font-bold text-[var(--text-primary)] tracking-tight">
             {t.sales.title}
           </h2>
-          <p className="text-sm text-slate-500 dark:text-[#8A8F98]">{t.sales.subtitle}</p>
+          <p className="text-sm text-[var(--text-secondary)]">{t.sales.subtitle}</p>
         </div>
 
         <button
           onClick={() => setIsModalOpen(true)}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white dark:bg-emerald-600 dark:hover:bg-emerald-500 font-semibold text-sm shadow-md shadow-emerald-900/20 active:scale-95 transition-all"
+          className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--emerald-primary)] hover:bg-[var(--emerald-hover)] text-white font-semibold text-sm shadow-md shadow-[var(--emerald-primary)]/20 active:scale-95 transition-all"
         >
           <Plus className="w-4 h-4" />
           <span>{t.sales.newSale}</span>
         </button>
       </div>
 
-      {/* Search, Filters and Summary */}
-      <div className="bg-white dark:bg-[#121317] p-4 rounded-2xl border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-3 transition-colors">
+      {/* Filter Bar & Search */}
+      <div className="matte-glass-secondary p-4 rounded-2xl space-y-3">
         <div className="flex flex-col sm:flex-row gap-4 items-center justify-between">
           <div className="relative w-full sm:w-80">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+            <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-3" />
             <input
               type="text"
               value={searchQuery}
@@ -178,23 +184,19 @@ export default function SalesPage() {
                 setCurrentPage(1);
               }}
               placeholder="Search invoice or customer..."
-              className="w-full bg-slate-50 dark:bg-[#181A1F] border border-slate-200 dark:border-white/[0.08] rounded-xl pl-10 pr-4 py-2 text-sm text-slate-800 dark:text-[#EDEEF0] placeholder-slate-400 dark:placeholder-[#5A5F68] focus:outline-none focus:ring-2 focus:ring-[#F2D74E]/30 focus:border-[#F2D74E]"
+              className="w-full matte-glass-card rounded-xl pl-10 pr-4 py-2 text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--emerald-primary)]/20 focus:border-[var(--emerald-primary)]"
             />
           </div>
-
-          <div className="text-xs text-slate-500 dark:text-[#8A8F98] font-medium">
-            Total Bills: <span className="font-bold font-mono text-slate-800 dark:text-[#EDEEF0] tabular-nums"><AnimatedNumber value={filteredSales.length} /></span> (of {sales.length}) | Total Volume:{' '}
-            <span className="font-bold text-emerald-700 dark:text-[#4ADE80] font-mono tabular-nums">
-              <AnimatedNumber value={filteredSales.reduce((sum, s) => sum + Number(s.total_amount), 0)} prefix="₹" />
-            </span>
+          <div className="text-xs text-[var(--text-secondary)]">
+            Total Bills: <span className="font-bold text-[var(--text-primary)]">{filteredSales.length}</span> (of {sales.length}) | Total Volume: <span className="font-bold font-mono text-[var(--emerald-primary)]">{formatCurrency(totalSalesAmount)}</span>
           </div>
         </div>
 
-        {/* Quick Filter Chips: Date & Payment Method */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-slate-100 dark:border-white/[0.06] text-xs">
-          {/* Date Filters */}
-          <div className="flex items-center gap-1.5 overflow-x-auto py-1">
-            <span className="text-slate-400 font-bold uppercase text-[10px] mr-1">Period:</span>
+        {/* Filter Pills with Motion Slider */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border-divider)] text-xs">
+          {/* Date Range Filters */}
+          <div className="flex items-center gap-1 overflow-x-auto py-1">
+            <span className="text-[var(--text-muted)] font-bold uppercase text-[10px] mr-1">Period:</span>
             {[
               { id: 'all', label: 'All Time' },
               { id: 'today', label: 'Today' },
@@ -213,13 +215,13 @@ export default function SalesPage() {
                   className={`relative px-3 py-1 rounded-lg font-semibold transition-colors duration-200 z-10 ${
                     isActive
                       ? 'text-white'
-                      : 'text-slate-600 dark:text-[#8A8F98] hover:text-slate-900 dark:hover:text-[#EDEEF0]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   {isActive && (
                     <motion.div
                       layoutId="salesDateFilterSlider"
-                      className="absolute inset-0 bg-emerald-700 dark:bg-emerald-600 rounded-lg shadow-sm"
+                      className="absolute inset-0 bg-[var(--emerald-primary)] rounded-lg shadow-xs"
                       transition={{ type: 'spring', stiffness: 500, damping: 35 }}
                     />
                   )}
@@ -231,7 +233,7 @@ export default function SalesPage() {
 
           {/* Payment Mode Filters */}
           <div className="flex items-center gap-1.5 overflow-x-auto py-1">
-            <span className="text-slate-400 font-bold uppercase text-[10px] mr-1">Mode:</span>
+            <span className="text-[var(--text-muted)] font-bold uppercase text-[10px] mr-1">Mode:</span>
             {[
               { id: 'all', label: 'All Modes' },
               { id: 'cash', label: 'Cash' },
@@ -249,13 +251,13 @@ export default function SalesPage() {
                   className={`relative px-3 py-1 rounded-lg font-semibold transition-colors duration-200 z-10 ${
                     isActive
                       ? 'text-white'
-                      : 'text-slate-600 dark:text-[#8A8F98] hover:text-slate-900 dark:hover:text-[#EDEEF0]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   {isActive && (
                     <motion.div
                       layoutId="salesPaymentFilterSlider"
-                      className="absolute inset-0 bg-slate-900 dark:bg-white/20 rounded-lg shadow-sm"
+                      className="absolute inset-0 bg-[var(--text-primary)] rounded-lg shadow-xs opacity-90"
                       transition={{ type: 'spring', stiffness: 500, damping: 35 }}
                     />
                   )}
@@ -267,11 +269,11 @@ export default function SalesPage() {
         </div>
       </div>
 
-      {/* Sales Table */}
-      <div className="bg-white dark:bg-[#121317] rounded-3xl border border-slate-200/80 dark:border-white/[0.08] shadow-xs overflow-hidden transition-colors">
+      {/* Sales Table - Matte Glass Surface */}
+      <div className="matte-glass-primary rounded-3xl overflow-hidden transition-colors">
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm text-slate-600 dark:text-[#8A8F98]">
-            <thead className="bg-slate-50/80 dark:bg-[#181A1F] text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[#8A8F98] border-b border-slate-100 dark:border-white/[0.08]">
+          <table className="w-full text-left text-sm text-[var(--text-secondary)]">
+            <thead className="bg-[var(--glass-secondary)] text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] border-b border-[var(--border-divider)]">
               <tr>
                 <th className="px-6 py-4">Invoice #</th>
                 <th className="px-6 py-4">Customer</th>
@@ -282,12 +284,12 @@ export default function SalesPage() {
                 <th className="px-6 py-4 text-right">Receipt</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06] font-medium">
+            <tbody className="divide-y divide-[var(--border-divider)] font-medium">
               {paginatedSales.map(sale => (
-                <tr key={sale.id} className="hover:bg-slate-50/70 dark:hover:bg-white/[0.03] transition-colors">
-                  <td className="px-6 py-4 font-bold text-slate-900 dark:text-[#EDEEF0]">{sale.invoice_number}</td>
-                  <td className="px-6 py-4 text-slate-800 dark:text-[#EDEEF0] font-semibold">{sale.customer_name || 'Walk-in Customer'}</td>
-                  <td className="px-6 py-4 text-xs text-slate-500 dark:text-[#8A8F98]">
+                <tr key={sale.id} className="hover:bg-[var(--glass-secondary)] transition-colors">
+                  <td className="px-6 py-4 font-bold text-[var(--text-primary)]">{sale.invoice_number}</td>
+                  <td className="px-6 py-4 text-[var(--text-primary)] font-semibold">{sale.customer_name || 'Walk-in Customer'}</td>
+                  <td className="px-6 py-4 text-xs text-[var(--text-muted)]">
                     {new Date(sale.created_at).toLocaleDateString('en-IN', {
                       day: 'numeric',
                       month: 'short',
@@ -302,20 +304,20 @@ export default function SalesPage() {
                   <td className="px-6 py-4">
                     <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold uppercase ${
                       sale.payment_method === 'cash'
-                        ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/40'
+                        ? 'bg-[var(--emerald-soft)] text-[var(--emerald-primary)] border border-[var(--emerald-border)]'
                         : sale.payment_method === 'upi'
-                        ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-800 dark:text-blue-300 border border-blue-200 dark:border-blue-800/40'
-                        : 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800/40'
+                        ? 'bg-blue-500/10 text-[var(--color-info)] border border-blue-500/20'
+                        : 'bg-amber-500/10 text-[var(--color-warning)] border border-amber-500/20'
                     }`}>
                       {sale.payment_method}
                     </span>
                   </td>
-                  <td className="px-6 py-4 font-bold text-slate-900 dark:text-[#EDEEF0] font-mono tabular-nums">
+                  <td className="px-6 py-4 font-bold text-[var(--text-primary)] font-mono tabular-nums">
                     {formatCurrency(sale.total_amount)}
                   </td>
                   <td className="px-6 py-4">
                     <span className={`inline-flex items-center gap-1 text-xs font-semibold ${
-                      sale.payment_status === 'paid' ? 'text-emerald-700' : 'text-amber-700'
+                      sale.payment_status === 'paid' ? 'text-[var(--color-success)]' : 'text-[var(--color-warning)]'
                     }`}>
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span className="capitalize">{sale.payment_status}</span>
@@ -324,7 +326,7 @@ export default function SalesPage() {
                   <td className="px-6 py-4 text-right">
                     <button
                       onClick={() => setSelectedInvoice(sale)}
-                      className="p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 transition-colors"
+                      className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--emerald-primary)] hover:bg-[var(--emerald-soft)] transition-colors"
                       title="View & Print Bill"
                     >
                       <Printer className="w-4 h-4" />
@@ -337,28 +339,28 @@ export default function SalesPage() {
         </div>
 
         {/* Pagination Footer */}
-        <div className="px-6 py-4 border-t border-slate-100 dark:border-white/[0.08] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 dark:text-[#8A8F98] bg-slate-50/50 dark:bg-[#181A1F]/50">
+        <div className="px-6 py-4 border-t border-[var(--border-divider)] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[var(--text-secondary)] bg-[var(--glass-secondary)]">
           <div>
-            Showing <span className="font-bold text-slate-800 dark:text-[#EDEEF0]">{(currentPage - 1) * pageSize + 1}</span> to{' '}
-            <span className="font-bold text-slate-800 dark:text-[#EDEEF0]">{Math.min(currentPage * pageSize, filteredSales.length)}</span> of{' '}
-            <span className="font-bold text-slate-800 dark:text-[#EDEEF0]">{filteredSales.length}</span> bills
+            Showing <span className="font-bold text-[var(--text-primary)]">{(currentPage - 1) * pageSize + 1}</span> to{' '}
+            <span className="font-bold text-[var(--text-primary)]">{Math.min(currentPage * pageSize, filteredSales.length)}</span> of{' '}
+            <span className="font-bold text-[var(--text-primary)]">{filteredSales.length}</span> bills
           </div>
 
           <div className="flex items-center gap-2">
             <button
               onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
               disabled={currentPage === 1}
-              className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#181A1F] text-slate-700 dark:text-[#EDEEF0] hover:bg-slate-50 dark:hover:bg-[#181A1F]/80 disabled:opacity-40 font-semibold transition-colors"
+              className="px-3 py-1.5 rounded-lg border border-[var(--border-glass)] bg-[var(--glass-secondary)] text-[var(--text-primary)] hover:bg-[var(--glass-primary)] disabled:opacity-40 font-semibold transition-colors"
             >
               Previous
             </button>
-            <span className="px-2 font-bold text-slate-700 dark:text-[#EDEEF0]">
+            <span className="px-2 font-bold text-[var(--text-primary)]">
               Page {currentPage} of {totalPages}
             </span>
             <button
               onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
               disabled={currentPage === totalPages}
-              className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#181A1F] text-slate-700 dark:text-[#EDEEF0] hover:bg-slate-50 dark:hover:bg-[#181A1F]/80 disabled:opacity-40 font-semibold transition-colors"
+              className="px-3 py-1.5 rounded-lg border border-[var(--border-glass)] bg-[var(--glass-secondary)] text-[var(--text-primary)] hover:bg-[var(--glass-primary)] disabled:opacity-40 font-semibold transition-colors"
             >
               Next
             </button>
@@ -366,15 +368,15 @@ export default function SalesPage() {
         </div>
       </div>
 
-      {/* New Sale Modal */}
+      {/* New Sale Modal - Matte Glass Floating Container */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-white dark:bg-[#121317] rounded-3xl shadow-2xl border border-slate-200 dark:border-white/10 w-full max-w-xl overflow-hidden max-h-[90vh] flex flex-col text-slate-900 dark:text-[#EDEEF0]">
-            <div className="p-6 border-b border-slate-100 dark:border-white/10 flex items-center justify-between bg-slate-50 dark:bg-[#181A1F]">
-              <h3 className="font-bold text-lg text-slate-900 dark:text-[#EDEEF0]">{t.sales.newSale}</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-md animate-in fade-in">
+          <div className="matte-glass-floating rounded-3xl w-full max-w-xl overflow-hidden max-h-[90vh] flex flex-col text-[var(--text-primary)]">
+            <div className="p-6 border-b border-[var(--border-divider)] flex items-center justify-between bg-[var(--glass-secondary)]">
+              <h3 className="font-bold text-lg text-[var(--text-primary)]">{t.sales.newSale}</h3>
               <button
                 onClick={() => setIsModalOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-200 transition-colors"
+                className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--glass-secondary)] transition-colors"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -383,17 +385,17 @@ export default function SalesPage() {
             <form onSubmit={handleCreateSale} className="p-6 space-y-4 overflow-y-auto flex-1">
               {/* Customer selection */}
               <div>
-                <label className="text-xs font-bold uppercase tracking-wider text-slate-500 block mb-1.5">
+                <label className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] block mb-1.5">
                   Select Customer (Optional for Walk-in)
                 </label>
                 <select
                   value={customerId}
                   onChange={e => setCustomerId(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                  className="w-full matte-glass-card rounded-xl px-4 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--emerald-primary)]/20 focus:border-[var(--emerald-primary)]"
                 >
-                  <option value="">Walk-in Customer (Counter)</option>
+                  <option value="" className="bg-[var(--bg-main)] text-[var(--text-primary)]">Walk-in Customer (Counter)</option>
                   {customers.map(c => (
-                    <option key={c.id} value={c.id}>
+                    <option key={c.id} value={c.id} className="bg-[var(--bg-main)] text-[var(--text-primary)]">
                       {c.name} ({c.phone || 'No phone'}) - Balance: ₹{c.balance || 0}
                     </option>
                   ))}
@@ -401,8 +403,8 @@ export default function SalesPage() {
               </div>
 
               {/* Add Items row */}
-              <div className="p-4 bg-slate-50/80 dark:bg-[#181A1F] rounded-2xl border border-slate-200/80 dark:border-white/10 space-y-3">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-600 block">
+              <div className="p-4 matte-glass-secondary rounded-2xl space-y-3">
+                <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] block">
                   Add Product Item
                 </span>
                 <div className="grid grid-cols-12 gap-2">
@@ -410,11 +412,11 @@ export default function SalesPage() {
                     <select
                       value={selectedProductId}
                       onChange={e => setSelectedProductId(e.target.value)}
-                      className="w-full bg-white dark:bg-[#181A1F] border border-slate-200 dark:border-white/10 rounded-xl px-3 py-2 text-xs text-slate-800 dark:text-[#EDEEF0]"
+                      className="w-full matte-glass-card rounded-xl px-3 py-2 text-xs text-[var(--text-primary)]"
                     >
-                      <option value="">Choose item...</option>
+                      <option value="" className="bg-[var(--bg-main)] text-[var(--text-primary)]">Choose item...</option>
                       {products.map(p => (
-                        <option key={p.id} value={p.id}>
+                        <option key={p.id} value={p.id} className="bg-[var(--bg-main)] text-[var(--text-primary)]">
                           {p.name} (₹{p.selling_price}) - {p.current_stock} in stock
                         </option>
                       ))}
@@ -426,7 +428,7 @@ export default function SalesPage() {
                       min={1}
                       value={itemQty}
                       onChange={e => setItemQty(Math.max(1, parseInt(e.target.value) || 1))}
-                      className="w-full bg-white dark:bg-[#181A1F] border border-slate-200 dark:border-white/10 rounded-xl px-2 py-2 text-xs text-center text-slate-800 dark:text-[#EDEEF0]"
+                      className="w-full matte-glass-card rounded-xl px-2 py-2 text-xs text-center text-[var(--text-primary)]"
                     />
                   </div>
                   <div className="col-span-2">
@@ -434,7 +436,7 @@ export default function SalesPage() {
                       type="button"
                       onClick={handleAddItemToCart}
                       disabled={!selectedProductId}
-                      className="w-full py-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold"
+                      className="w-full py-2 bg-[var(--emerald-primary)] hover:bg-[var(--emerald-hover)] disabled:opacity-50 text-white rounded-xl text-xs font-bold"
                     >
                       Add
                     </button>
@@ -445,26 +447,26 @@ export default function SalesPage() {
               {/* Cart Items List */}
               {cartItems.length > 0 && (
                 <div className="space-y-2">
-                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block">
+                  <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] block">
                     Items on Bill
                   </span>
-                  <div className="divide-y divide-slate-100 bg-slate-50 rounded-2xl p-3 border border-slate-100 text-xs">
+                  <div className="divide-y divide-[var(--border-divider)] matte-glass-secondary rounded-2xl p-3 text-xs">
                     {cartItems.map((item, idx) => (
                       <div key={idx} className="py-2 flex items-center justify-between">
                         <div>
-                          <p className="font-bold text-slate-800">{item.product_name}</p>
-                          <p className="text-slate-400">
+                          <p className="font-bold text-[var(--text-primary)]">{item.product_name}</p>
+                          <p className="text-[var(--text-muted)]">
                             {item.quantity} × ₹{item.unit_price}
                           </p>
                         </div>
                         <div className="flex items-center gap-3">
-                          <span className="font-bold text-slate-900">
+                          <span className="font-bold text-[var(--text-primary)] font-mono">
                             ₹{item.total_price.toLocaleString('en-IN')}
                           </span>
                           <button
                             type="button"
                             onClick={() => handleRemoveItem(idx)}
-                            className="text-rose-500 hover:text-rose-700 font-bold"
+                            className="text-[var(--color-error)] hover:opacity-80 font-bold"
                           >
                             ×
                           </button>
@@ -476,15 +478,15 @@ export default function SalesPage() {
               )}
 
               {/* Total & Payment Method */}
-              <div className="pt-2 border-t border-slate-100 flex items-center justify-between">
+              <div className="pt-2 border-t border-[var(--border-divider)] flex items-center justify-between">
                 <div>
-                  <span className="text-xs text-slate-400 block">Total Amount</span>
-                  <span className="text-xl font-bold text-emerald-700">
+                  <span className="text-xs text-[var(--text-muted)] block">Total Amount</span>
+                  <span className="text-xl font-bold text-[var(--emerald-primary)] font-mono">
                     {formatCurrency(cartTotal)}
                   </span>
                 </div>
 
-                <div className="flex items-center gap-1.5 bg-slate-100 p-1 rounded-xl">
+                <div className="flex items-center gap-1.5 matte-glass-secondary p-1 rounded-xl">
                   {(['cash', 'upi', 'credit'] as const).map(mode => (
                     <button
                       key={mode}
@@ -492,8 +494,8 @@ export default function SalesPage() {
                       onClick={() => setPaymentMethod(mode)}
                       className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase transition-all ${
                         paymentMethod === mode
-                          ? 'bg-emerald-600 text-white shadow-xs'
-                          : 'text-slate-600 hover:text-slate-900'
+                          ? 'bg-[var(--emerald-primary)] text-white shadow-xs'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                       }`}
                     >
                       {mode}
@@ -505,7 +507,7 @@ export default function SalesPage() {
               <button
                 type="submit"
                 disabled={cartItems.length === 0}
-                className="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-sm shadow-md shadow-emerald-700/20 transition-all mt-4"
+                className="w-full py-3 rounded-xl bg-[var(--emerald-primary)] hover:bg-[var(--emerald-hover)] disabled:opacity-50 text-white font-bold text-sm shadow-md shadow-[var(--emerald-primary)]/20 transition-all mt-4"
               >
                 Save & Generate Bill
               </button>
@@ -516,71 +518,71 @@ export default function SalesPage() {
 
       {/* Invoice Printable View Modal */}
       {selectedInvoice && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-white dark:bg-[#121317] rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-white/10 max-w-md w-full space-y-4 text-slate-900 dark:text-[#EDEEF0]">
-            <div className="text-center pb-4 border-b border-dashed border-slate-300">
-              <h3 className="font-bold text-lg text-slate-900">Shree Ganesh General Store</h3>
-              <p className="text-xs text-slate-500">Shop 12, Main Bazaar, Sector 4, Gandhinagar</p>
-              <p className="text-xs text-slate-500">Phone: +91 98765 43210</p>
-              <div className="mt-3 inline-block bg-slate-100 px-3 py-1 rounded-full text-xs font-bold text-slate-700">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-md animate-in fade-in">
+          <div className="matte-glass-floating rounded-3xl p-6 max-w-md w-full space-y-4 text-[var(--text-primary)]">
+            <div className="text-center pb-4 border-b border-dashed border-[var(--border-divider)]">
+              <h3 className="font-bold text-lg text-[var(--text-primary)]">Shree Ganesh General Store</h3>
+              <p className="text-xs text-[var(--text-secondary)]">Shop 12, Main Bazaar, Sector 4, Gandhinagar</p>
+              <p className="text-xs text-[var(--text-secondary)]">Phone: +91 98765 43210</p>
+              <div className="mt-3 inline-block bg-[var(--emerald-soft)] text-[var(--emerald-primary)] px-3 py-1 rounded-full text-xs font-bold font-mono border border-[var(--emerald-border)]">
                 {selectedInvoice.invoice_number}
               </div>
             </div>
 
-            <div className="text-xs space-y-1 text-slate-600">
+            <div className="text-xs space-y-1 text-[var(--text-secondary)]">
               <div className="flex justify-between">
                 <span>Date:</span>
-                <span className="font-bold text-slate-800">
+                <span className="font-bold text-[var(--text-primary)]">
                   {new Date(selectedInvoice.created_at).toLocaleString('en-IN')}
                 </span>
               </div>
               <div className="flex justify-between">
                 <span>Customer:</span>
-                <span className="font-bold text-slate-800">
+                <span className="font-bold text-[var(--text-primary)]">
                   {selectedInvoice.customer_name || 'Walk-in'}
                 </span>
               </div>
               <div className="flex justify-between">
                 <span>Payment Mode:</span>
-                <span className="font-bold uppercase text-slate-800">
+                <span className="font-bold uppercase text-[var(--text-primary)]">
                   {selectedInvoice.payment_method}
                 </span>
               </div>
             </div>
 
-            <div className="py-2 border-t border-b border-dashed border-slate-200">
-              <span className="text-xs font-bold block mb-2 text-slate-800">Items:</span>
+            <div className="py-2 border-t border-b border-dashed border-[var(--border-divider)]">
+              <span className="text-xs font-bold block mb-2 text-[var(--text-primary)]">Items:</span>
               <div className="space-y-1.5 text-xs">
                 {selectedInvoice.items?.map((item, i) => (
                   <div key={i} className="flex justify-between">
                     <span>
                       {item.product_name} × {item.quantity}
                     </span>
-                    <span className="font-bold">₹{item.total_price}</span>
+                    <span className="font-bold font-mono">₹{item.total_price}</span>
                   </div>
                 ))}
               </div>
             </div>
 
-            <div className="flex justify-between text-base font-bold text-slate-900 pt-2">
+            <div className="flex justify-between text-base font-bold text-[var(--text-primary)] pt-2">
               <span>Total Bill:</span>
-              <span className="text-emerald-700">{formatCurrency(selectedInvoice.total_amount)}</span>
+              <span className="text-[var(--emerald-primary)] font-mono">{formatCurrency(selectedInvoice.total_amount)}</span>
             </div>
 
-            <div className="text-center pt-2 text-[11px] text-slate-400">
+            <div className="text-center pt-2 text-[11px] text-[var(--text-muted)]">
               Thank you for shopping with us! Visit again.
             </div>
 
             <div className="flex gap-2 pt-2">
               <button
                 onClick={() => window.print()}
-                className="flex-1 py-2 bg-emerald-600 text-white rounded-xl text-xs font-bold shadow hover:bg-emerald-700"
+                className="flex-1 py-2 bg-[var(--emerald-primary)] text-white rounded-xl text-xs font-bold shadow-sm hover:bg-[var(--emerald-hover)] transition-all"
               >
                 Print Receipt
               </button>
               <button
                 onClick={() => setSelectedInvoice(null)}
-                className="px-4 py-2 bg-slate-100 text-slate-700 rounded-xl text-xs font-bold hover:bg-slate-200"
+                className="px-4 py-2 bg-[var(--glass-secondary)] text-[var(--text-primary)] rounded-xl text-xs font-bold hover:bg-[var(--glass-primary)] border border-[var(--border-glass)] transition-all"
               >
                 Close
               </button>

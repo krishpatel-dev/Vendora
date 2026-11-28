@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { AnimatedNumber } from '@/components/ui/AnimatedNumber';
 import { useApp } from '@/lib/context/AppContext';
 import { repository } from '@/lib/data/repository';
@@ -14,13 +14,9 @@ import {
   Package,
   AlertTriangle,
   ArrowUpRight,
-  ArrowDownRight,
   Mic,
-  Calendar,
   Sparkles,
   ChevronRight,
-  Plus,
-  RefreshCw,
   Wallet
 } from 'lucide-react';
 import {
@@ -36,7 +32,7 @@ import {
 } from 'recharts';
 
 export default function DashboardPage() {
-  const { t, formatCurrency, setIsVoiceOpen, openVoiceAssistantWithPrompt } = useApp();
+  const { t, formatCurrency, theme, openVoiceAssistantWithPrompt } = useApp();
   const [dateFilter, setDateFilter] = useState<'today' | 'yesterday' | '7days' | '30days'>('today');
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -134,20 +130,25 @@ export default function DashboardPage() {
       balance: c.balance || 0
     }));
 
+  const isDark = theme === 'dark';
+  const emeraldColor = isDark ? '#35B889' : '#087F5B';
+  const coralColor = isDark ? '#F07883' : '#D94C58';
+  const amberColor = isDark ? '#E9AD51' : '#D58B25';
+
   return (
     <div className="space-y-6">
       {/* Top Banner / Actions Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900 dark:text-[#EDEEF0] tracking-tight">
+          <h2 className="text-2xl font-bold text-[var(--text-primary)] tracking-tight">
             {t.dashboard.title}
           </h2>
-          <p className="text-sm text-slate-500 dark:text-[#8A8F98]">{t.dashboard.subtitle}</p>
+          <p className="text-sm text-[var(--text-secondary)]">{t.dashboard.subtitle}</p>
         </div>
 
         <div className="flex items-center gap-2">
-          {/* Date Filter Buttons */}
-          <div className="relative flex items-center bg-white dark:bg-[#121317] border border-slate-200/80 dark:border-white/[0.08] rounded-xl p-1 text-xs font-semibold shadow-sm transition-colors">
+          {/* Frosted Date Filter Segmented Controls */}
+          <div className="relative flex items-center matte-glass-secondary rounded-xl p-1 text-xs font-semibold">
             {(['today', 'yesterday', '7days', '30days'] as const).map(filter => {
               const isActive = dateFilter === filter;
               return (
@@ -157,13 +158,13 @@ export default function DashboardPage() {
                   className={`relative px-3 py-1.5 rounded-lg capitalize transition-colors duration-200 z-10 ${
                     isActive
                       ? 'text-white'
-                      : 'text-slate-600 dark:text-[#8A8F98] hover:text-slate-900 dark:hover:text-[#EDEEF0]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   {isActive && (
                     <motion.div
                       layoutId="dashboardDateFilterSlider"
-                      className="absolute inset-0 bg-emerald-700 dark:bg-emerald-600 rounded-lg shadow-sm"
+                      className="absolute inset-0 bg-[var(--emerald-primary)] rounded-lg shadow-sm"
                       transition={{ type: 'spring', stiffness: 500, damping: 35 }}
                     />
                   )}
@@ -177,14 +178,14 @@ export default function DashboardPage() {
         </div>
       </div>
 
-      {/* Quick Voice Suggestions Banner */}
-      <div className="bg-gradient-to-r from-emerald-50 via-teal-50 to-blue-50 dark:from-[#181A1F] dark:via-[#121317] dark:to-[#181A1F] border border-emerald-200/60 dark:border-white/[0.08] rounded-2xl p-4 transition-colors">
-        <div className="flex items-center justify-between mb-2">
-          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-800 dark:text-emerald-400">
-            <Sparkles className="w-4 h-4 text-emerald-600" />
+      {/* Quick Voice Suggestions Banner - Frosted Matte Glass Panel */}
+      <div className="matte-glass-secondary rounded-2xl p-4 transition-colors">
+        <div className="flex items-center justify-between mb-2.5">
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--emerald-primary)]">
+            <Sparkles className="w-4 h-4" />
             <span>{t.dashboard.quickActions}</span>
           </div>
-          <span className="text-[11px] text-emerald-700 dark:text-[#8A8F98] font-medium hidden sm:inline">
+          <span className="text-[11px] text-[var(--text-muted)] font-medium hidden sm:inline">
             Click any phrase to test voice action
           </span>
         </div>
@@ -200,9 +201,9 @@ export default function DashboardPage() {
             <button
               key={i}
               onClick={() => openVoiceAssistantWithPrompt && openVoiceAssistantWithPrompt(phrase)}
-              className="px-3 py-1.5 rounded-xl bg-white/90 dark:bg-[#181A1F] hover:bg-emerald-700 hover:text-white dark:hover:bg-emerald-600 dark:hover:text-white border border-emerald-200/70 dark:border-white/[0.08] text-slate-700 dark:text-[#EDEEF0] font-medium transition-all shadow-xs flex items-center gap-1.5 group cursor-pointer"
+              className="px-3 py-1.5 rounded-xl matte-glass-card hover:bg-[var(--emerald-soft)] hover:text-[var(--emerald-primary)] text-[var(--text-primary)] font-medium transition-all shadow-xs flex items-center gap-1.5 group cursor-pointer"
             >
-              <Mic className="w-3 h-3 text-emerald-600 group-hover:text-white" />
+              <Mic className="w-3 h-3 text-[var(--emerald-primary)] group-hover:scale-110 transition-transform" />
               <span>"{phrase}"</span>
             </button>
           ))}
@@ -212,103 +213,103 @@ export default function DashboardPage() {
       {/* 6 Core Financial & Operational Metric Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
         {/* Sales Card */}
-        <motion.div whileHover={{ y: -3, transition: { duration: 0.18 } }} className="bg-white dark:bg-[#121317] rounded-2xl p-4 border border-slate-200/70 dark:border-white/[0.08] shadow-xs hover:border-emerald-300 dark:hover:border-white/20 transition-colors">
-          <div className="flex items-center justify-between text-slate-500 dark:text-[#8A8F98] mb-2">
+        <motion.div whileHover={{ y: -2, transition: { duration: 0.18 } }} className="matte-glass-card rounded-2xl p-4">
+          <div className="flex items-center justify-between text-[var(--text-secondary)] mb-2">
             <span className="text-xs font-semibold">{periodTitle} Sales</span>
-            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-[var(--emerald-soft)] text-[var(--emerald-primary)] flex items-center justify-center">
               <TrendingUp className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-xl font-bold font-mono text-slate-900 dark:text-[#EDEEF0] tabular-nums">
+          <div className="text-xl font-bold font-mono text-[var(--text-primary)] tabular-nums">
             <AnimatedNumber value={activeSalesTotal} prefix="₹" />
           </div>
-          <p className="text-[11px] text-emerald-600 font-medium mt-1 flex items-center gap-1">
+          <p className="text-[11px] text-[var(--emerald-primary)] font-medium mt-1 flex items-center gap-1">
             <ArrowUpRight className="w-3.5 h-3.5" />
             <span>{comparisonText}</span>
           </p>
         </motion.div>
 
         {/* Expenses Card */}
-        <motion.div whileHover={{ y: -3, transition: { duration: 0.18 } }} className="bg-white dark:bg-[#121317] rounded-2xl p-4 border border-slate-200/70 dark:border-white/[0.08] shadow-xs hover:border-rose-300 dark:hover:border-white/20 transition-colors">
-          <div className="flex items-center justify-between text-slate-500 dark:text-[#8A8F98] mb-2">
+        <motion.div whileHover={{ y: -2, transition: { duration: 0.18 } }} className="matte-glass-card rounded-2xl p-4">
+          <div className="flex items-center justify-between text-[var(--text-secondary)] mb-2">
             <span className="text-xs font-semibold">{periodTitle} Expenses</span>
-            <div className="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-rose-500/10 text-[var(--color-error)] flex items-center justify-center">
               <CreditCard className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-xl font-bold font-mono text-slate-900 dark:text-[#EDEEF0] tabular-nums">
+          <div className="text-xl font-bold font-mono text-[var(--text-primary)] tabular-nums">
             <AnimatedNumber value={activeExpensesTotal} prefix="₹" />
           </div>
-          <p className="text-[11px] text-slate-400 font-medium mt-1">
+          <p className="text-[11px] text-[var(--text-muted)] font-medium mt-1">
             {activeExpenses.length} entries in period
           </p>
         </motion.div>
 
         {/* Estimated Profit */}
-        <motion.div whileHover={{ y: -3, transition: { duration: 0.18 } }} className="bg-white dark:bg-[#121317] rounded-2xl p-4 border border-slate-200/70 dark:border-white/[0.08] shadow-xs hover:border-emerald-300 dark:hover:border-white/20 transition-colors">
-          <div className="flex items-center justify-between text-slate-500 dark:text-[#8A8F98] mb-2">
+        <motion.div whileHover={{ y: -2, transition: { duration: 0.18 } }} className="matte-glass-card rounded-2xl p-4">
+          <div className="flex items-center justify-between text-[var(--text-secondary)] mb-2">
             <span className="text-xs font-semibold">{periodTitle} Profit</span>
-            <div className="w-8 h-8 rounded-lg bg-teal-50 text-teal-600 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-[var(--emerald-soft)] text-[var(--emerald-primary)] flex items-center justify-center">
               <Wallet className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-xl font-bold font-mono text-emerald-700 dark:text-[#4ADE80] tabular-nums">
+          <div className="text-xl font-bold font-mono text-[var(--emerald-primary)] tabular-nums">
             <AnimatedNumber value={estimatedProfit} prefix="₹" />
           </div>
-          <p className="text-[11px] text-teal-600 font-medium mt-1">
+          <p className="text-[11px] text-[var(--emerald-primary)] font-medium mt-1">
             ~22% gross grocery margin
           </p>
         </motion.div>
 
         {/* Total Outstanding Udhaar */}
-        <motion.div whileHover={{ y: -3, transition: { duration: 0.18 } }} className="bg-white dark:bg-[#121317] rounded-2xl p-4 border border-slate-200/70 dark:border-white/[0.08] shadow-xs hover:border-amber-300 dark:hover:border-white/20 transition-colors">
-          <div className="flex items-center justify-between text-slate-500 dark:text-[#8A8F98] mb-2">
+        <motion.div whileHover={{ y: -2, transition: { duration: 0.18 } }} className="matte-glass-card rounded-2xl p-4">
+          <div className="flex items-center justify-between text-[var(--text-secondary)] mb-2">
             <span className="text-xs font-semibold">{t.dashboard.outstandingUdhaar}</span>
-            <div className="w-8 h-8 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-amber-500/10 text-[var(--color-warning)] flex items-center justify-center">
               <Users className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-xl font-bold font-mono text-amber-800 dark:text-[#F2D74E] tabular-nums">
+          <div className="text-xl font-bold font-mono text-[var(--color-warning)] tabular-nums">
             <AnimatedNumber value={totalOutstandingUdhaar} prefix="₹" />
           </div>
           <Link
             href="/customers"
-            className="text-[11px] text-amber-700 hover:underline font-semibold mt-1 block"
+            className="text-[11px] text-[var(--color-warning)] hover:underline font-semibold mt-1 block"
           >
             Manage {customers.filter(c => (c.balance || 0) > 0).length} pending khatas →
           </Link>
         </motion.div>
 
         {/* Stock Valuation */}
-        <motion.div whileHover={{ y: -3, transition: { duration: 0.18 } }} className="bg-white dark:bg-[#121317] rounded-2xl p-4 border border-slate-200/70 dark:border-white/[0.08] shadow-xs hover:border-blue-300 dark:hover:border-white/20 transition-colors">
-          <div className="flex items-center justify-between text-slate-500 dark:text-[#8A8F98] mb-2">
+        <motion.div whileHover={{ y: -2, transition: { duration: 0.18 } }} className="matte-glass-card rounded-2xl p-4">
+          <div className="flex items-center justify-between text-[var(--text-secondary)] mb-2">
             <span className="text-xs font-medium">{t.dashboard.inventoryValue}</span>
-            <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-blue-500/10 text-[var(--color-info)] flex items-center justify-center">
               <Package className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-xl font-bold font-mono text-slate-900 dark:text-[#EDEEF0] tabular-nums">
+          <div className="text-xl font-bold font-mono text-[var(--text-primary)] tabular-nums">
             <AnimatedNumber value={totalStockValue} prefix="₹" />
           </div>
-          <p className="text-[11px] text-slate-400 font-medium mt-1">
+          <p className="text-[11px] text-[var(--text-muted)] font-medium mt-1">
             {products.length} registered SKUs
           </p>
         </motion.div>
 
         {/* Low Stock Alerts */}
-        <motion.div whileHover={{ y: -3, transition: { duration: 0.18 } }} className="bg-white dark:bg-[#121317] rounded-2xl p-4 border border-slate-200/70 dark:border-white/[0.08] shadow-xs hover:border-rose-300 dark:hover:border-white/20 transition-colors">
-          <div className="flex items-center justify-between text-slate-500 dark:text-[#8A8F98] mb-2">
+        <motion.div whileHover={{ y: -2, transition: { duration: 0.18 } }} className="matte-glass-card rounded-2xl p-4">
+          <div className="flex items-center justify-between text-[var(--text-secondary)] mb-2">
             <span className="text-xs font-medium">{t.dashboard.lowStockAlerts}</span>
-            <div className="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
+            <div className="w-8 h-8 rounded-lg bg-rose-500/10 text-[var(--color-error)] flex items-center justify-center">
               <AlertTriangle className="w-4 h-4" />
             </div>
           </div>
-          <div className="text-xl font-bold font-mono text-rose-600 dark:text-[#F87171] tabular-nums">
+          <div className="text-xl font-bold font-mono text-[var(--color-error)] tabular-nums">
             <AnimatedNumber value={lowStockItems.length} suffix=" Products" />
           </div>
           <Link
             href="/inventory"
-            className="text-[11px] text-rose-600 hover:underline font-semibold mt-1 block"
+            className="text-[11px] text-[var(--color-error)] hover:underline font-semibold mt-1 block"
           >
             Restock Maggi & Milk →
           </Link>
@@ -318,21 +319,21 @@ export default function DashboardPage() {
       {/* Analytics Charts Row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Sales & Expenses Area Chart (2 Columns) */}
-        <div className="lg:col-span-2 bg-white dark:bg-[#121317] rounded-3xl p-6 border border-slate-200/80 dark:border-white/[0.08] shadow-xs transition-colors">
+        <div className="lg:col-span-2 matte-glass-primary rounded-3xl p-6 transition-colors">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h3 className="font-bold text-base text-slate-900 dark:text-[#EDEEF0]">
+              <h3 className="font-bold text-base text-[var(--text-primary)]">
                 {t.dashboard.salesTrend}
               </h3>
-              <p className="text-xs text-slate-500 dark:text-[#8A8F98]">Weekly revenue vs operational costs</p>
+              <p className="text-xs text-[var(--text-secondary)]">Weekly revenue vs operational costs</p>
             </div>
-            <div className="flex items-center gap-4 text-xs font-semibold text-slate-700 dark:text-[#8A8F98]">
+            <div className="flex items-center gap-4 text-xs font-semibold text-[var(--text-secondary)]">
               <div className="flex items-center gap-1.5">
-                <span className="w-3 h-3 rounded bg-emerald-500"></span>
+                <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: emeraldColor }}></span>
                 <span>Sales</span>
               </div>
               <div className="flex items-center gap-1.5">
-                <span className="w-3 h-3 rounded bg-rose-400"></span>
+                <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: coralColor }}></span>
                 <span>Expenses</span>
               </div>
             </div>
@@ -340,59 +341,75 @@ export default function DashboardPage() {
 
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <AreaChart key={dateFilter} data={trendData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+              <AreaChart key={`${dateFilter}-${theme}`} data={trendData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                 <defs>
                   <linearGradient id="salesGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.3} />
-                    <stop offset="95%" stopColor="#10b981" stopOpacity={0} />
+                    <stop offset="5%" stopColor={emeraldColor} stopOpacity={0.25} />
+                    <stop offset="95%" stopColor={emeraldColor} stopOpacity={0} />
                   </linearGradient>
                   <linearGradient id="expGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#f43f5e" stopOpacity={0.25} />
-                    <stop offset="95%" stopColor="#f43f5e" stopOpacity={0} />
+                    <stop offset="5%" stopColor={coralColor} stopOpacity={0.2} />
+                    <stop offset="95%" stopColor={coralColor} stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" vertical={false} />
-                <XAxis dataKey="day" stroke="#94a3b8" fontSize={12} tickLine={false} />
-                <YAxis stroke="#94a3b8" fontSize={12} tickLine={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke={isDark ? 'rgba(140, 170, 150, 0.1)' : 'rgba(135, 160, 145, 0.15)'} vertical={false} />
+                <XAxis dataKey="day" stroke={isDark ? '#788A7F' : '#89958E'} fontSize={12} tickLine={false} />
+                <YAxis stroke={isDark ? '#788A7F' : '#89958E'} fontSize={12} tickLine={false} />
                 <Tooltip
                   formatter={(val: any) => [`₹${Number(val).toLocaleString('en-IN')}`, '']}
-                  contentStyle={{ backgroundColor: '#ffffff', borderRadius: '12px', border: '1px solid #e2e8f0' }}
+                  contentStyle={{
+                    backgroundColor: isDark ? 'rgba(28, 40, 35, 0.95)' : 'rgba(255, 255, 255, 0.92)',
+                    backdropFilter: 'blur(16px)',
+                    borderRadius: '12px',
+                    border: `1px solid ${isDark ? 'rgba(140, 170, 150, 0.2)' : 'rgba(135, 160, 145, 0.25)'}`,
+                    color: isDark ? '#F0F6F2' : '#17251F',
+                    boxShadow: '0 8px 32px rgba(0,0,0,0.12)'
+                  }}
                 />
-                <Area type="monotone" dataKey="sales" stroke="#10b981" strokeWidth={2.5} fillOpacity={1} fill="url(#salesGrad)" isAnimationActive={true} animationDuration={800} />
-                <Area type="monotone" dataKey="expenses" stroke="#f43f5e" strokeWidth={2} fillOpacity={1} fill="url(#expGrad)" isAnimationActive={true} animationDuration={800} />
+                <Area type="monotone" dataKey="sales" stroke={emeraldColor} strokeWidth={2.5} fillOpacity={1} fill="url(#salesGrad)" isAnimationActive={true} animationDuration={800} />
+                <Area type="monotone" dataKey="expenses" stroke={coralColor} strokeWidth={2} fillOpacity={1} fill="url(#expGrad)" isAnimationActive={true} animationDuration={800} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
         </div>
 
         {/* Top Customer Udhaar Balances (1 Column) */}
-        <div className="bg-white dark:bg-[#121317] rounded-3xl p-6 border border-slate-200/80 dark:border-white/[0.08] shadow-xs flex flex-col justify-between transition-colors">
+        <div className="matte-glass-primary rounded-3xl p-6 flex flex-col justify-between transition-colors">
           <div>
             <div className="flex items-center justify-between mb-2">
-              <h3 className="font-bold text-base text-slate-900 dark:text-[#EDEEF0]">
+              <h3 className="font-bold text-base text-[var(--text-primary)]">
                 {t.dashboard.udhaarDistribution}
               </h3>
-              <Link href="/customers" className="text-xs text-emerald-600 font-semibold hover:underline">
+              <Link href="/customers" className="text-xs text-[var(--emerald-primary)] font-semibold hover:underline">
                 View Khata
               </Link>
             </div>
-            <p className="text-xs text-slate-500 dark:text-[#8A8F98] mb-4">Top customers with pending credit dues</p>
+            <p className="text-xs text-[var(--text-secondary)] mb-4">Top customers with pending credit dues</p>
 
             <div className="h-44 w-full">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={udhaarCustomerData} layout="vertical" margin={{ top: 0, right: 20, left: 20, bottom: 0 }}>
                   <XAxis type="number" hide />
-                  <YAxis type="category" dataKey="name" stroke="#64748b" fontSize={12} tickLine={false} axisLine={false} />
-                  <Tooltip formatter={(val: any) => [`₹${Number(val).toLocaleString('en-IN')}`, 'Udhaar']} />
-                  <Bar dataKey="balance" fill="#f59e0b" radius={[0, 8, 8, 0]} isAnimationActive={true} animationDuration={800} />
+                  <YAxis type="category" dataKey="name" stroke={isDark ? '#A5B5AB' : '#68766F'} fontSize={12} tickLine={false} axisLine={false} />
+                  <Tooltip
+                    formatter={(val: any) => [`₹${Number(val).toLocaleString('en-IN')}`, 'Udhaar']}
+                    contentStyle={{
+                      backgroundColor: isDark ? 'rgba(28, 40, 35, 0.95)' : 'rgba(255, 255, 255, 0.92)',
+                      backdropFilter: 'blur(16px)',
+                      borderRadius: '12px',
+                      border: `1px solid ${isDark ? 'rgba(140, 170, 150, 0.2)' : 'rgba(135, 160, 145, 0.25)'}`,
+                      color: isDark ? '#F0F6F2' : '#17251F'
+                    }}
+                  />
+                  <Bar dataKey="balance" fill={amberColor} radius={[0, 8, 8, 0]} isAnimationActive={true} animationDuration={800} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           </div>
 
-          <div className="pt-3 border-t border-slate-100 dark:border-white/[0.06] flex items-center justify-between text-xs">
-            <span className="text-slate-500">Unsettled Udhaar:</span>
-            <span className="font-bold text-amber-800">{formatCurrency(totalOutstandingUdhaar)}</span>
+          <div className="pt-3 border-t border-[var(--border-divider)] flex items-center justify-between text-xs">
+            <span className="text-[var(--text-secondary)]">Unsettled Udhaar:</span>
+            <span className="font-bold text-[var(--color-warning)]">{formatCurrency(totalOutstandingUdhaar)}</span>
           </div>
         </div>
       </div>
@@ -400,52 +417,52 @@ export default function DashboardPage() {
       {/* Recent Transactions & Low Stock Alerts Table Row */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Recent Sales List (2 Columns) */}
-        <div className="lg:col-span-2 bg-white dark:bg-[#121317] rounded-3xl p-6 border border-slate-200/80 dark:border-white/[0.08] shadow-xs transition-colors">
+        <div className="lg:col-span-2 matte-glass-primary rounded-3xl p-6 transition-colors">
           <div className="flex items-center justify-between mb-4">
             <div>
-              <h3 className="font-bold text-base text-slate-900 dark:text-[#EDEEF0]">
+              <h3 className="font-bold text-base text-[var(--text-primary)]">
                 {t.dashboard.recentSales}
               </h3>
-              <p className="text-xs text-slate-500 dark:text-[#8A8F98]">Recent counter bills and payments</p>
+              <p className="text-xs text-[var(--text-secondary)]">Recent counter bills and payments</p>
             </div>
             <Link
               href="/sales"
-              className="text-xs font-semibold text-emerald-600 hover:text-emerald-700 flex items-center gap-1"
+              className="text-xs font-semibold text-[var(--emerald-primary)] hover:underline flex items-center gap-1"
             >
               <span>View All Sales</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </Link>
           </div>
 
-          <div className="divide-y divide-slate-100 dark:divide-white/[0.06]">
+          <div className="divide-y divide-[var(--border-divider)]">
             {sales.slice(0, 4).map(sale => (
               <div key={sale.id} className="py-3 flex items-center justify-between gap-4">
                 <div className="flex items-center gap-3">
                   <div className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs ${
                     sale.payment_method === 'credit'
-                      ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                      ? 'bg-amber-500/10 text-[var(--color-warning)] border border-amber-500/20'
                       : sale.payment_method === 'upi'
-                      ? 'bg-blue-50 text-blue-700 border border-blue-200'
-                      : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      ? 'bg-blue-500/10 text-[var(--color-info)] border border-blue-500/20'
+                      : 'bg-[var(--emerald-soft)] text-[var(--emerald-primary)] border border-[var(--emerald-border)]'
                   }`}>
                     {sale.payment_method.toUpperCase()}
                   </div>
                   <div>
-                    <p className="text-sm font-semibold text-slate-900 dark:text-[#EDEEF0]">
+                    <p className="text-sm font-semibold text-[var(--text-primary)]">
                       {sale.customer_name || 'Walk-in Customer'}
                     </p>
-                    <p className="text-xs text-slate-400 dark:text-[#5A5F68]">
+                    <p className="text-xs text-[var(--text-muted)]">
                       {sale.invoice_number} • {new Date(sale.created_at).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
                     </p>
                   </div>
                 </div>
 
                 <div className="text-right">
-                  <span className="font-bold text-slate-900 dark:text-[#EDEEF0] text-sm font-mono tabular-nums">
+                  <span className="font-bold text-[var(--text-primary)] text-sm font-mono tabular-nums">
                     {formatCurrency(sale.total_amount)}
                   </span>
                   <span className={`block text-[10px] uppercase font-bold ${
-                    sale.payment_status === 'paid' ? 'text-emerald-600' : 'text-amber-600'
+                    sale.payment_status === 'paid' ? 'text-[var(--color-success)]' : 'text-[var(--color-warning)]'
                   }`}>
                     {sale.payment_status}
                   </span>
@@ -456,27 +473,27 @@ export default function DashboardPage() {
         </div>
 
         {/* Low Stock Warning Card (1 Column) */}
-        <div className="bg-white dark:bg-[#121317] rounded-3xl p-6 border border-slate-200/80 dark:border-white/[0.08] shadow-xs flex flex-col justify-between transition-colors">
+        <div className="matte-glass-primary rounded-3xl p-6 flex flex-col justify-between transition-colors">
           <div>
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
-                <AlertTriangle className="w-5 h-5 text-rose-500" />
-                <h3 className="font-bold text-base text-slate-900 dark:text-[#EDEEF0]">Low Stock Alert</h3>
+                <AlertTriangle className="w-5 h-5 text-[var(--color-error)]" />
+                <h3 className="font-bold text-base text-[var(--text-primary)]">Low Stock Alert</h3>
               </div>
-              <span className="text-xs bg-rose-50 text-rose-700 font-bold px-2.5 py-0.5 rounded-full border border-rose-200">
+              <span className="text-xs bg-rose-500/10 text-[var(--color-error)] font-bold px-2.5 py-0.5 rounded-full border border-rose-500/20">
                 {lowStockItems.length} Urgent
               </span>
             </div>
 
             <div className="space-y-3">
               {lowStockItems.map(item => (
-                <div key={item.id} className="p-3 rounded-2xl bg-slate-50 dark:bg-[#181A1F] border border-slate-100 dark:border-white/[0.08] flex items-center justify-between transition-colors">
+                <div key={item.id} className="p-3 rounded-2xl matte-glass-secondary flex items-center justify-between transition-colors">
                   <div>
-                    <p className="text-xs font-bold text-slate-800 dark:text-[#EDEEF0] line-clamp-1">{item.name}</p>
-                    <p className="text-[11px] text-slate-400 dark:text-[#8A8F98]">Threshold: {item.low_stock_threshold} {item.unit}s</p>
+                    <p className="text-xs font-bold text-[var(--text-primary)] line-clamp-1">{item.name}</p>
+                    <p className="text-[11px] text-[var(--text-muted)]">Threshold: {item.low_stock_threshold} {item.unit}s</p>
                   </div>
                   <div className="text-right shrink-0">
-                    <span className="text-xs font-bold text-rose-600 bg-rose-50 px-2 py-0.5 rounded border border-rose-200">
+                    <span className="text-xs font-bold text-[var(--color-error)] bg-rose-500/10 px-2 py-0.5 rounded border border-rose-500/20">
                       {item.current_stock} left
                     </span>
                   </div>
@@ -487,7 +504,7 @@ export default function DashboardPage() {
 
           <Link
             href="/inventory"
-            className="mt-4 w-full py-2.5 rounded-xl bg-slate-100 dark:bg-[#181A1F] hover:bg-emerald-700 hover:text-white dark:hover:bg-emerald-600 dark:hover:text-white text-slate-700 dark:text-[#EDEEF0] font-semibold text-xs text-center transition-colors block"
+            className="mt-4 w-full py-2.5 rounded-xl bg-[var(--glass-secondary)] hover:bg-[var(--emerald-primary)] hover:text-white text-[var(--text-primary)] border border-[var(--border-glass)] font-semibold text-xs text-center transition-all block"
           >
             Update Inventory Stock →
           </Link>

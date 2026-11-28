@@ -4,7 +4,6 @@ import React, { useState, useRef, useEffect } from 'react';
 import { useApp } from '@/lib/context/AppContext';
 import { IntentAnalysisResult } from '@/types/assistant';
 import { executeConfirmedIntent, ExecutionResult } from '@/lib/assistant/executor';
-import { repository } from '@/lib/data/repository';
 import confetti from 'canvas-confetti';
 import {
   Mic,
@@ -15,13 +14,10 @@ import {
   Send,
   CheckCircle2,
   AlertTriangle,
-  RotateCcw,
   ShieldCheck,
   ChevronRight,
   ExternalLink,
-  History,
-  Store,
-  Layers
+  History
 } from 'lucide-react';
 
 interface ChatMessage {
@@ -35,7 +31,7 @@ interface ChatMessage {
 }
 
 export default function AssistantPage() {
-  const { language, setLanguage, t, speakText, showToast } = useApp();
+  const { language, t, speakText, showToast } = useApp();
 
   const [isRecording, setIsRecording] = useState(false);
   const [transcript, setTranscript] = useState('');
@@ -106,36 +102,34 @@ export default function AssistantPage() {
       recognition.continuous = false;
       recognition.interimResults = true;
 
-      if (language === 'hi') recognition.lang = 'hi-IN';
-      else if (language === 'gu') recognition.lang = 'gu-IN';
-      else recognition.lang = 'en-IN';
+      if (language === 'hi') {
+        recognition.lang = 'hi-IN';
+      } else if (language === 'gu') {
+        recognition.lang = 'gu-IN';
+      } else {
+        recognition.lang = 'en-IN';
+      }
 
-      recognition.onstart = () => setIsRecording(true);
+      recognition.onstart = () => {
+        setIsRecording(true);
+      };
 
       recognition.onresult = (event: any) => {
         let current = '';
         let isFinal = false;
         for (let i = 0; i < event.results.length; i++) {
           current += event.results[i][0].transcript;
-          if (event.results[i].isFinal) {
-            isFinal = true;
-          }
+          if (event.results[i].isFinal) isFinal = true;
         }
         transcriptRef.current = current;
         setTranscript(current);
 
-        // Reset silence timer on every new speech fragment
-        if (silenceTimerRef.current) {
-          clearTimeout(silenceTimerRef.current);
-        }
+        if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
 
-        // Auto-submit after 900ms pause (or 500ms if browser marked phrase as final)
         silenceTimerRef.current = setTimeout(() => {
           if (transcriptRef.current && transcriptRef.current.trim() && !hasProcessedRef.current) {
             hasProcessedRef.current = true;
-            try {
-              recognition.stop();
-            } catch (e) {}
+            try { recognition.stop(); } catch (e) {}
             setIsRecording(false);
             handleProcessCommand(transcriptRef.current);
           }
@@ -143,21 +137,17 @@ export default function AssistantPage() {
       };
 
       recognition.onerror = (event: any) => {
-        console.error('Speech error', event);
+        console.error('Speech recognition error:', event.error);
         setIsRecording(false);
-        if (silenceTimerRef.current) {
-          clearTimeout(silenceTimerRef.current);
-        }
+        if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
         if (event.error === 'not-allowed') {
-          showToast('Microphone permission blocked. Please enable it in browser settings or type below.', 'error');
+          showToast('Microphone access denied. You can type commands below.', 'error');
         }
       };
 
       recognition.onend = () => {
         setIsRecording(false);
-        if (silenceTimerRef.current) {
-          clearTimeout(silenceTimerRef.current);
-        }
+        if (silenceTimerRef.current) clearTimeout(silenceTimerRef.current);
         const text = transcriptRef.current;
         if (text && text.trim() && !hasProcessedRef.current) {
           hasProcessedRef.current = true;
@@ -176,16 +166,13 @@ export default function AssistantPage() {
   const stopRecording = () => {
     if (silenceTimerRef.current) {
       clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
     }
     if (recognitionRef.current) {
-      try {
-        recognitionRef.current.stop();
-      } catch (e) {
-        console.warn('Stop error', e);
-      }
+      try { recognitionRef.current.stop(); } catch (e) {}
     }
     setIsRecording(false);
-    const text = transcriptRef.current || transcript;
+    const text = transcriptRef.current;
     if (text && text.trim() && !hasProcessedRef.current) {
       hasProcessedRef.current = true;
       handleProcessCommand(text);
@@ -193,48 +180,34 @@ export default function AssistantPage() {
   };
 
   const handleProcessCommand = async (commandText: string) => {
-    if (!commandText.trim()) return;
-
-    // Add user message to history
-    const userMsg: ChatMessage = {
-      id: `msg-${Date.now()}`,
-      sender: 'user',
-      text: commandText,
-      timestamp: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
-    };
-    setHistory(prev => [...prev, userMsg]);
+    if (!commandText || !commandText.trim()) return;
 
     setIsProcessing(true);
-    setExecutionResult(null);
     setAnalysisResult(null);
+    setExecutionResult(null);
+
+    setHistory(prev => [
+      ...prev,
+      {
+        id: `msg-${Date.now()}`,
+        sender: 'user',
+        text: commandText,
+        timestamp: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
+      }
+    ]);
 
     try {
-      const sales = repository.getSales();
-      const todayStr = new Date().toISOString().split('T')[0];
-      const todaySales = sales.filter(s => s.created_at.startsWith(todayStr)).reduce((sum, s) => sum + Number(s.total_amount), 0) || 3080;
-      const expenses = repository.getExpenses();
-      const todayExpenses = expenses.filter(e => e.expense_date === todayStr).reduce((sum, e) => sum + Number(e.amount), 0) || 320;
-      const customers = repository.getCustomers();
-      const totalUdhaar = customers.reduce((sum, c) => sum + (c.balance || 0), 0) || 3150;
-      const customerBalances: Record<string, number> = {};
-      customers.forEach(c => { customerBalances[c.name] = c.balance || 0; });
-
       const res = await fetch('/api/assistant', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          text: commandText,
-          language,
-          context: {
-            todaySales,
-            todayExpenses,
-            totalUdhaar,
-            customerBalances
-          }
+          transcript: commandText,
+          language
         })
       });
 
-      if (!res.ok) throw new Error('Voice command parsing failed');
+      if (!res.ok) throw new Error('Failed to understand command');
+
       const data: IntentAnalysisResult = await res.json();
       setAnalysisResult(data);
 
@@ -243,28 +216,23 @@ export default function AssistantPage() {
         speakText(spoken, language);
       }
 
-      // Add assistant response to history
-      const promptText = data.confirmation_prompt[language] || data.confirmation_prompt.en;
       setHistory(prev => [
         ...prev,
         {
           id: `msg-resp-${Date.now()}`,
           sender: 'assistant',
-          text: promptText,
+          text: spoken,
           intent: data.intent,
-          amount: data.entities.amount,
-          customer: data.entities.customer_name,
           timestamp: new Date().toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })
         }
       ]);
 
-      // If no confirmation needed, execute directly
       if (!data.requires_confirmation && data.intent !== 'UNKNOWN') {
         const result = await executeConfirmedIntent(data, language);
         setExecutionResult(result);
       }
     } catch (err: any) {
-      showToast(err.message || 'Error executing assistant command', 'error');
+      showToast(err.message || 'Error processing command', 'error');
     } finally {
       setIsProcessing(false);
     }
@@ -310,13 +278,13 @@ export default function AssistantPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900 dark:text-[#EDEEF0] tracking-tight flex items-center gap-2">
+          <h2 className="text-2xl font-bold text-[var(--text-primary)] tracking-tight flex items-center gap-2">
             <span>{t.assistant.title}</span>
-            <span className="text-xs px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold uppercase">
+            <span className="text-xs px-2.5 py-0.5 rounded-full bg-[var(--emerald-soft)] text-[var(--emerald-primary)] border border-[var(--emerald-border)] font-bold uppercase font-mono">
               Live NLU
             </span>
           </h2>
-          <p className="text-sm text-slate-500 dark:text-[#8A8F98]">
+          <p className="text-sm text-[var(--text-secondary)]">
             Natural voice control in Hindi, Gujarati, Hinglish and English.
           </p>
         </div>
@@ -326,29 +294,25 @@ export default function AssistantPage() {
             onClick={() => setIsTTSActive(!isTTSActive)}
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors ${
               isTTSActive
-                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                : 'bg-slate-100 text-slate-400 border-slate-200'
+                ? 'bg-[var(--emerald-soft)] text-[var(--emerald-primary)] border-[var(--emerald-border)]'
+                : 'matte-glass-secondary text-[var(--text-muted)] border-[var(--border-glass)]'
             }`}
           >
-            {isTTSActive ? <Volume2 className="w-4 h-4 text-emerald-600" /> : <VolumeX className="w-4 h-4" />}
+            {isTTSActive ? <Volume2 className="w-4 h-4 text-[var(--emerald-primary)]" /> : <VolumeX className="w-4 h-4" />}
             <span>{isTTSActive ? 'Speech Response: ON' : 'Speech: Muted'}</span>
           </button>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left Column: Giant Microphone Focus Center (7 Columns) */}
-        <div className="lg:col-span-7 bg-white dark:bg-[#121317] rounded-3xl p-8 border border-slate-200/80 dark:border-white/[0.08] shadow-xs flex flex-col items-center justify-between min-h-[560px] text-center relative overflow-hidden transition-colors">
-          {/* Subtle Ambient Background */}
-          <div className="absolute -top-24 -left-24 w-72 h-72 rounded-full bg-emerald-100/40 blur-3xl pointer-events-none" />
-          <div className="absolute -bottom-24 -right-24 w-72 h-72 rounded-full bg-teal-100/40 blur-3xl pointer-events-none" />
-
+        {/* Left Column: Microphone Focus Center (7 Columns) */}
+        <div className="lg:col-span-7 matte-glass-primary rounded-3xl p-8 flex flex-col items-center justify-between min-h-[560px] text-center relative overflow-hidden transition-colors">
           {/* Top Status */}
           <div className="relative z-10">
-            <span className="text-xs font-bold uppercase tracking-wider text-slate-400 block mb-1">
+            <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] block mb-1">
               Active Voice Model
             </span>
-            <h3 className="text-lg font-bold text-slate-800 dark:text-[#EDEEF0]">
+            <h3 className="text-lg font-bold text-[var(--text-primary)]">
               {isRecording ? 'Listening carefully...' : 'Ready for Voice Command'}
             </h3>
           </div>
@@ -357,17 +321,17 @@ export default function AssistantPage() {
           <div className="relative z-10 my-8 flex flex-col items-center">
             {isRecording && (
               <>
-                <div className="absolute w-52 h-52 rounded-full bg-emerald-500/15 animate-ping" />
-                <div className="absolute w-44 h-44 rounded-full bg-emerald-500/25 animate-pulse" />
+                <div className="absolute w-52 h-52 rounded-full bg-[var(--emerald-primary)]/15 animate-ping" />
+                <div className="absolute w-44 h-44 rounded-full bg-[var(--emerald-primary)]/25 animate-pulse" />
               </>
             )}
 
             <button
               onClick={isRecording ? stopRecording : startRecording}
-              className={`relative z-10 w-36 h-36 rounded-full flex flex-col items-center justify-center shadow-2xl transition-all transform active:scale-95 ${
+              className={`relative z-10 w-36 h-36 rounded-full flex flex-col items-center justify-center shadow-xl transition-all transform active:scale-95 ${
                 isRecording
                   ? 'bg-rose-500 text-white shadow-rose-500/40 scale-105 animate-pulse'
-                  : 'bg-gradient-to-tr from-emerald-600 via-teal-600 to-emerald-700 text-white shadow-emerald-700/35 hover:scale-105'
+                  : 'bg-[var(--emerald-primary)] hover:bg-[var(--emerald-hover)] text-white shadow-[0_12px_36px_rgba(8,127,91,0.35)] hover:scale-105'
               }`}
               aria-label={isRecording ? 'Stop recording' : 'Start speaking'}
             >
@@ -378,7 +342,7 @@ export default function AssistantPage() {
               )}
             </button>
 
-            <span className="mt-4 text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[#8A8F98]">
+            <span className="mt-4 text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
               {isRecording ? 'Tap to Stop & Process' : 'Tap to Speak Command'}
             </span>
           </div>
@@ -386,7 +350,7 @@ export default function AssistantPage() {
           {/* Real-time Transcription Stream */}
           <div className="relative z-10 w-full">
             {(isRecording || transcript) && (
-              <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-slate-800 text-sm font-medium mb-4 flex items-center justify-between gap-3">
+              <div className="p-4 rounded-2xl bg-[var(--emerald-soft)] border border-[var(--emerald-border)] text-[var(--text-primary)] text-sm font-medium mb-4 flex items-center justify-between gap-3">
                 <span className="italic flex-1 text-left">&ldquo;{transcript || 'Listening to your voice...'}&rdquo;</span>
                 {transcript && !isProcessing && (
                   <button
@@ -398,7 +362,7 @@ export default function AssistantPage() {
                       setIsRecording(false);
                       handleProcessCommand(transcript);
                     }}
-                    className="shrink-0 px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md shadow-emerald-700/20 active:scale-95 transition-all"
+                    className="shrink-0 px-3.5 py-1.5 rounded-xl bg-[var(--emerald-primary)] hover:bg-[var(--emerald-hover)] text-white font-bold text-xs shadow-xs active:scale-95 transition-all"
                   >
                     Process Now
                   </button>
@@ -408,20 +372,20 @@ export default function AssistantPage() {
 
             {/* Processing Spinner */}
             {isProcessing && (
-              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-[#181A1F] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-[#EDEEF0] text-sm font-semibold flex items-center justify-center gap-2.5 mb-4 animate-pulse">
-                <div className="w-4 h-4 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin" />
+              <div className="p-4 rounded-2xl matte-glass-secondary border border-[var(--border-glass)] text-[var(--text-primary)] text-sm font-semibold flex items-center justify-center gap-2.5 mb-4 animate-pulse">
+                <div className="w-4 h-4 border-2 border-[var(--emerald-primary)] border-t-transparent rounded-full animate-spin" />
                 <span>Vendora is understanding your command...</span>
               </div>
             )}
 
             {/* Guidance for Unknown Command */}
             {analysisResult && analysisResult.intent === 'UNKNOWN' && !executionResult && (
-              <div className="p-4 rounded-2xl border border-amber-200 bg-amber-50 text-left text-sm mb-4 animate-in fade-in">
-                <div className="flex items-center gap-2 text-amber-900 font-bold mb-1">
-                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+              <div className="p-4 rounded-2xl border border-amber-500/30 bg-amber-500/10 text-left text-sm mb-4 animate-in fade-in">
+                <div className="flex items-center gap-2 text-[var(--color-warning)] font-bold mb-1">
+                  <AlertTriangle className="w-4 h-4 shrink-0" />
                   <span>Command Guidance</span>
                 </div>
-                <p className="text-xs text-amber-800">
+                <p className="text-xs text-[var(--text-secondary)]">
                   {analysisResult.confirmation_prompt[language] || analysisResult.confirmation_prompt.en}
                 </p>
               </div>
@@ -429,18 +393,18 @@ export default function AssistantPage() {
 
             {/* Confirmation Card inside main screen */}
             {analysisResult && analysisResult.requires_confirmation && !executionResult && (
-              <div className="rounded-2xl border-2 border-amber-300 bg-amber-50/90 p-5 text-left space-y-3 animate-in fade-in mb-4">
+              <div className="rounded-2xl border border-amber-500/30 bg-amber-500/10 p-5 text-left space-y-3 animate-in fade-in mb-4">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-amber-700" />
+                  <span className="text-xs font-bold uppercase tracking-wider text-[var(--color-warning)] flex items-center gap-1.5">
+                    <ShieldCheck className="w-4 h-4" />
                     <span>Confirm Financial Action</span>
                   </span>
-                  <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-amber-200 text-amber-900">
+                  <span className="text-[10px] uppercase font-bold px-2 py-0.5 rounded bg-amber-500/20 text-[var(--color-warning)] font-mono">
                     {analysisResult.intent}
                   </span>
                 </div>
 
-                <p className="text-sm font-semibold text-slate-900">
+                <p className="text-sm font-semibold text-[var(--text-primary)]">
                   {analysisResult.confirmation_prompt[language] || analysisResult.confirmation_prompt.en}
                 </p>
 
@@ -448,14 +412,14 @@ export default function AssistantPage() {
                   <button
                     onClick={handleConfirmAction}
                     disabled={isProcessing}
-                    className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md shadow-emerald-700/20"
+                    className="flex-1 py-2.5 rounded-xl bg-[var(--emerald-primary)] hover:bg-[var(--emerald-hover)] text-white font-bold text-xs shadow-xs transition-colors"
                   >
                     Confirm & Save to Records
                   </button>
                   <button
                     onClick={() => setAnalysisResult(null)}
                     disabled={isProcessing}
-                    className="px-4 py-2.5 rounded-xl bg-white dark:bg-[#181A1F] border border-slate-200 dark:border-white/10 text-slate-600 dark:text-[#EDEEF0] font-bold text-xs"
+                    className="px-4 py-2.5 rounded-xl matte-glass-secondary border border-[var(--border-glass)] text-[var(--text-secondary)] font-bold text-xs hover:bg-[var(--glass-card-hover)] transition-colors"
                   >
                     Cancel
                   </button>
@@ -466,18 +430,18 @@ export default function AssistantPage() {
             {/* Execution Result */}
             {executionResult && (
               <div className={`p-4 rounded-2xl border text-left text-sm font-semibold mb-4 animate-in fade-in ${
-                executionResult.success ? 'bg-emerald-50 border-emerald-300 text-emerald-950' : 'bg-rose-50 border-rose-300 text-rose-950'
+                executionResult.success ? 'bg-[var(--emerald-soft)] border-[var(--emerald-border)] text-[var(--emerald-primary)]' : 'bg-rose-500/10 border-rose-500/20 text-[var(--color-error)]'
               }`}>
                 <div className="flex items-center gap-2.5">
-                  <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-                  <p className="font-bold">{executionResult.message}</p>
+                  <CheckCircle2 className="w-5 h-5 text-[var(--emerald-primary)] shrink-0" />
+                  <p className="font-bold text-[var(--text-primary)]">{executionResult.message}</p>
                 </div>
                 {executionResult.whatsappUrl && (
                   <a
                     href={executionResult.whatsappUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 mt-2.5 text-xs text-emerald-700 font-bold underline"
+                    className="inline-flex items-center gap-1 mt-2.5 text-xs text-[var(--emerald-primary)] font-bold underline"
                   >
                     <span>Open WhatsApp to deliver message</span>
                     <ExternalLink className="w-3.5 h-3.5" />
@@ -500,12 +464,12 @@ export default function AssistantPage() {
                 value={manualText}
                 onChange={e => setManualText(e.target.value)}
                 placeholder="Or type Hindi/English command (e.g. Ramesh ko 500 udhaar diye)..."
-                className="flex-1 bg-slate-50 dark:bg-[#181A1F] border border-slate-200 dark:border-white/10 rounded-xl px-4 py-2.5 text-xs text-slate-800 dark:text-[#EDEEF0] placeholder-slate-400 dark:placeholder-[#5A5F68] focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                className="flex-1 matte-glass-card rounded-xl px-4 py-2.5 text-xs text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--emerald-primary)]/20"
               />
               <button
                 type="submit"
                 disabled={!manualText.trim() || isProcessing}
-                className="p-2.5 rounded-xl bg-emerald-600 text-white disabled:opacity-40 hover:bg-emerald-700 shadow-xs"
+                className="p-2.5 rounded-xl bg-[var(--emerald-primary)] text-white disabled:opacity-40 hover:bg-[var(--emerald-hover)] shadow-xs transition-colors"
               >
                 <Send className="w-4 h-4" />
               </button>
@@ -516,9 +480,9 @@ export default function AssistantPage() {
         {/* Right Column: Conversation Log & Realistic Test Triggers (5 Columns) */}
         <div className="lg:col-span-5 space-y-6">
           {/* Quick Voice Triggers Card */}
-          <div className="bg-white dark:bg-[#121317] rounded-3xl p-6 border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-3 transition-colors">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500">
-              <Sparkles className="w-4 h-4 text-emerald-600" />
+          <div className="matte-glass-primary rounded-3xl p-6 space-y-3 transition-colors">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--emerald-primary)]">
+              <Sparkles className="w-4 h-4" />
               <span>Try Saying Naturally</span>
             </div>
 
@@ -538,30 +502,30 @@ export default function AssistantPage() {
                     setTranscript(item.text);
                     handleProcessCommand(item.text);
                   }}
-                  className="w-full text-left p-3 rounded-2xl bg-slate-50 dark:bg-[#181A1F] hover:bg-emerald-50 dark:hover:bg-white/[0.08] hover:border-emerald-200 dark:hover:border-white/20 border border-slate-100 dark:border-white/10 text-slate-800 dark:text-[#EDEEF0] font-medium transition-all flex items-center justify-between group"
+                  className="w-full text-left p-3 rounded-2xl matte-glass-card hover:bg-[var(--emerald-soft)] hover:text-[var(--emerald-primary)] text-[var(--text-primary)] font-medium transition-all flex items-center justify-between group"
                 >
                   <div>
-                    <span className="text-[10px] font-bold uppercase text-emerald-700 dark:text-emerald-400 block">
+                    <span className="text-[10px] font-bold uppercase text-[var(--emerald-primary)] block">
                       {item.title}
                     </span>
                     <span className="text-xs font-semibold">"{item.text}"</span>
                   </div>
-                  <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-emerald-600 group-hover:translate-x-0.5 transition-all shrink-0" />
+                  <ChevronRight className="w-4 h-4 text-[var(--text-muted)] group-hover:text-[var(--emerald-primary)] group-hover:translate-x-0.5 transition-all shrink-0" />
                 </button>
               ))}
             </div>
           </div>
 
           {/* Conversation History Stream */}
-          <div className="bg-white dark:bg-[#121317] rounded-3xl p-6 border border-slate-200/80 dark:border-white/[0.08] shadow-xs space-y-3 transition-colors">
+          <div className="matte-glass-primary rounded-3xl p-6 space-y-3 transition-colors">
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-500">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)]">
                 <History className="w-4 h-4" />
                 <span>Assistant History</span>
               </div>
               <button
                 onClick={() => setHistory([])}
-                className="text-[11px] text-slate-400 hover:text-slate-600"
+                className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
               >
                 Clear
               </button>
@@ -573,13 +537,13 @@ export default function AssistantPage() {
                   key={msg.id}
                   className={`p-3 rounded-2xl text-xs ${
                     msg.sender === 'user'
-                      ? 'bg-emerald-600 text-white ml-6 font-medium'
-                      : 'bg-slate-50 text-slate-800 mr-6 border border-slate-100'
+                      ? 'bg-[var(--emerald-primary)] text-white ml-6 font-medium shadow-xs'
+                      : 'matte-glass-secondary text-[var(--text-primary)] mr-6'
                   }`}
                 >
                   <p>{msg.text}</p>
                   <span className={`block text-[10px] mt-1 ${
-                    msg.sender === 'user' ? 'text-emerald-100' : 'text-slate-400'
+                    msg.sender === 'user' ? 'text-white/80' : 'text-[var(--text-muted)]'
                   }`}>
                     {msg.timestamp}
                   </span>

@@ -10,11 +10,7 @@ import {
   CreditCard,
   Plus,
   Search,
-  Filter,
-  Calendar,
-  X,
-  TrendingDown,
-  DollarSign
+  X
 } from 'lucide-react';
 
 export default function ExpensesPage() {
@@ -50,7 +46,7 @@ export default function ExpensesPage() {
       return;
     }
 
-    const created = repository.recordExpense({
+    repository.recordExpense({
       business_id: 'demo-business-001',
       category,
       amount: parsedAmount,
@@ -104,10 +100,10 @@ export default function ExpensesPage() {
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900 dark:text-[#EDEEF0] tracking-tight">
+          <h2 className="text-2xl font-bold text-[var(--text-primary)] tracking-tight">
             {t.expenses.title}
           </h2>
-          <p className="text-sm text-slate-500 dark:text-[#8A8F98]">{t.expenses.subtitle}</p>
+          <p className="text-sm text-[var(--text-secondary)]">{t.expenses.subtitle}</p>
         </div>
 
         <button
@@ -121,44 +117,44 @@ export default function ExpensesPage() {
 
       {/* Summary KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white dark:bg-[#121317] p-5 rounded-2xl border border-slate-200/80 dark:border-white/[0.08] shadow-xs transition-colors">
-          <span className="text-xs font-medium text-slate-500 dark:text-[#8A8F98] block mb-1">
+        <div className="matte-glass-card p-5 rounded-2xl">
+          <span className="text-xs font-medium text-[var(--text-secondary)] block mb-1">
             Filtered Operational Expenses
           </span>
-          <span className="text-2xl font-bold font-mono text-rose-600 dark:text-[#F87171] tabular-nums">
+          <span className="text-2xl font-bold font-mono text-[var(--color-error)] tabular-nums">
             <AnimatedNumber value={totalFilteredAmount} prefix="₹" />
           </span>
-          <p className="text-xs text-slate-400 dark:text-[#5A5F68] mt-1">Rent, electricity, freight & wages</p>
+          <p className="text-xs text-[var(--text-muted)] mt-1">Rent, electricity, freight & wages</p>
         </div>
 
-        <div className="bg-white dark:bg-[#121317] p-5 rounded-2xl border border-slate-200/80 dark:border-white/[0.08] shadow-xs transition-colors">
-          <span className="text-xs font-medium text-slate-500 dark:text-[#8A8F98] block mb-1">
+        <div className="matte-glass-card p-5 rounded-2xl">
+          <span className="text-xs font-medium text-[var(--text-secondary)] block mb-1">
             Active Filter Category
           </span>
-          <span className="text-2xl font-bold text-slate-900 dark:text-[#EDEEF0] truncate block">
+          <span className="text-2xl font-bold text-[var(--text-primary)] truncate block">
             {categoryFilter === 'all' ? 'All Categories' : categoryFilter}
           </span>
-          <p className="text-xs text-slate-400 dark:text-[#5A5F68] mt-1">Across Indian kirana operations</p>
+          <p className="text-xs text-[var(--text-muted)] mt-1">Across Indian kirana operations</p>
         </div>
 
-        <div className="bg-white dark:bg-[#121317] p-5 rounded-2xl border border-slate-200/80 dark:border-white/[0.08] shadow-xs transition-colors">
-          <span className="text-xs font-medium text-slate-500 dark:text-[#8A8F98] block mb-1">
+        <div className="matte-glass-card p-5 rounded-2xl">
+          <span className="text-xs font-medium text-[var(--text-secondary)] block mb-1">
             Recorded Expense Slips
           </span>
-          <span className="text-2xl font-bold font-mono text-slate-900 dark:text-[#EDEEF0] tabular-nums">
+          <span className="text-2xl font-bold font-mono text-[var(--text-primary)] tabular-nums">
             <AnimatedNumber value={filteredExpenses.length} suffix=" Vouchers" />
           </span>
-          <p className="text-xs text-slate-400 dark:text-[#5A5F68] mt-1">Accounted for daily gross margin</p>
+          <p className="text-xs text-[var(--text-muted)] mt-1">Accounted for daily gross margin</p>
         </div>
       </div>
 
       {/* Table of Expenses with Filters */}
-      <div className="bg-white dark:bg-[#121317] rounded-3xl border border-slate-200/80 dark:border-white/[0.08] shadow-xs overflow-hidden transition-colors">
+      <div className="matte-glass-primary rounded-3xl overflow-hidden transition-colors">
         {/* Search & Filter Bar */}
-        <div className="p-4 border-b border-slate-100 dark:border-white/[0.08] space-y-3">
+        <div className="p-4 border-b border-[var(--border-divider)] space-y-3">
           <div className="flex flex-col sm:flex-row gap-4 items-center justify-between">
             <div className="relative w-full sm:w-80">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+              <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-3" />
               <input
                 type="text"
                 value={searchQuery}
@@ -167,19 +163,19 @@ export default function ExpensesPage() {
                   setCurrentPage(1);
                 }}
                 placeholder="Search category or note..."
-                className="w-full bg-slate-50 dark:bg-[#181A1F] border border-slate-200 dark:border-white/[0.08] rounded-xl pl-10 pr-4 py-2 text-sm text-slate-800 dark:text-[#EDEEF0] placeholder-slate-400 dark:placeholder-[#5A5F68] focus:outline-none focus:ring-2 focus:ring-[#F2D74E]/30 focus:border-[#F2D74E]"
+                className="w-full matte-glass-card rounded-xl pl-10 pr-4 py-2 text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--emerald-primary)]/20 focus:border-[var(--emerald-primary)]"
               />
             </div>
-            <div className="text-xs text-slate-500">
-              Showing <span className="font-bold text-slate-800 dark:text-[#EDEEF0]">{filteredExpenses.length}</span> of {expenses.length} expenses
+            <div className="text-xs text-[var(--text-secondary)]">
+              Showing <span className="font-bold text-[var(--text-primary)]">{filteredExpenses.length}</span> of {expenses.length} expenses
             </div>
           </div>
 
-          {/* Filter Pills */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 text-xs">
+          {/* Filter Pills with Motion Slider */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border-divider)] text-xs">
             {/* Date Filters */}
-            <div className="flex items-center gap-1.5 overflow-x-auto py-1">
-              <span className="text-slate-400 font-bold uppercase text-[10px] mr-1">Period:</span>
+            <div className="flex items-center gap-1 overflow-x-auto py-1">
+              <span className="text-[var(--text-muted)] font-bold uppercase text-[10px] mr-1">Period:</span>
               {[
                 { id: 'all', label: 'All Time' },
                 { id: 'today', label: 'Today' },
@@ -198,13 +194,13 @@ export default function ExpensesPage() {
                     className={`relative px-3 py-1 rounded-lg font-semibold transition-colors duration-200 z-10 ${
                       isActive
                         ? 'text-white'
-                        : 'text-slate-600 dark:text-[#8A8F98] hover:text-slate-900 dark:hover:text-[#EDEEF0]'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     {isActive && (
                       <motion.div
-                        layoutId="expensesDateFilterSlider"
-                        className="absolute inset-0 bg-rose-600 dark:bg-rose-600 rounded-lg shadow-sm"
+                        layoutId="expenseDateFilterSlider"
+                        className="absolute inset-0 bg-rose-600 rounded-lg shadow-xs"
                         transition={{ type: 'spring', stiffness: 500, damping: 35 }}
                       />
                     )}
@@ -214,9 +210,9 @@ export default function ExpensesPage() {
               })}
             </div>
 
-            {/* Category Filters */}
+            {/* Category Pills */}
             <div className="flex items-center gap-1.5 overflow-x-auto py-1">
-              <span className="text-slate-400 font-bold uppercase text-[10px] mr-1">Type:</span>
+              <span className="text-[var(--text-muted)] font-bold uppercase text-[10px] mr-1">Type:</span>
               {[
                 { id: 'all', label: 'All' },
                 { id: 'Transport & Logistics', label: 'Transport' },
@@ -234,16 +230,16 @@ export default function ExpensesPage() {
                       setCategoryFilter(tab.id);
                       setCurrentPage(1);
                     }}
-                    className={`relative px-2.5 py-1 rounded-lg font-semibold transition-colors duration-200 z-10 ${
+                    className={`relative px-3 py-1 rounded-lg font-semibold transition-colors duration-200 z-10 ${
                       isActive
                         ? 'text-white'
-                        : 'text-slate-600 dark:text-[#8A8F98] hover:text-slate-900 dark:hover:text-[#EDEEF0]'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     {isActive && (
                       <motion.div
-                        layoutId="expensesCategoryFilterSlider"
-                        className="absolute inset-0 bg-slate-900 dark:bg-white/20 rounded-lg shadow-sm"
+                        layoutId="expenseCategoryFilterSlider"
+                        className="absolute inset-0 bg-[var(--text-primary)] rounded-lg shadow-xs opacity-90"
                         transition={{ type: 'spring', stiffness: 500, damping: 35 }}
                       />
                     )}
@@ -255,9 +251,10 @@ export default function ExpensesPage() {
           </div>
         </div>
 
+        {/* Expenses Table */}
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm text-slate-600 dark:text-[#8A8F98]">
-            <thead className="bg-slate-50/80 dark:bg-[#181A1F] text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-[#8A8F98] border-b border-slate-100 dark:border-white/[0.08]">
+          <table className="w-full text-left text-sm text-[var(--text-secondary)]">
+            <thead className="bg-[var(--glass-secondary)] text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] border-b border-[var(--border-divider)]">
               <tr>
                 <th className="px-6 py-4">Category</th>
                 <th className="px-6 py-4">Description</th>
@@ -266,25 +263,19 @@ export default function ExpensesPage() {
                 <th className="px-6 py-4 text-right">Amount</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06] font-medium">
-              {paginatedExpenses.map(exp => (
-                <tr key={exp.id} className="hover:bg-slate-50/70 dark:hover:bg-white/[0.03] transition-colors">
+            <tbody className="divide-y divide-[var(--border-divider)] font-medium">
+              {paginatedExpenses.map(expense => (
+                <tr key={expense.id} className="hover:bg-[var(--glass-secondary)] transition-colors">
+                  <td className="px-6 py-4 font-bold text-[var(--text-primary)]">{expense.category}</td>
+                  <td className="px-6 py-4 text-xs text-[var(--text-secondary)]">{expense.description || '-'}</td>
+                  <td className="px-6 py-4 text-xs text-[var(--text-muted)] font-mono">{expense.expense_date}</td>
                   <td className="px-6 py-4">
-                    <span className="font-bold text-slate-900 dark:text-[#EDEEF0]">{exp.category}</span>
-                  </td>
-                  <td className="px-6 py-4 text-xs text-slate-600 dark:text-[#8A8F98]">
-                    {exp.notes || exp.description || 'General expense'}
-                  </td>
-                  <td className="px-6 py-4 text-xs text-slate-500 dark:text-[#8A8F98]">
-                    {exp.expense_date}
-                  </td>
-                  <td className="px-6 py-4">
-                    <span className="text-xs px-2.5 py-1 rounded-full uppercase font-bold bg-slate-100 dark:bg-[#181A1F] text-slate-700 dark:text-[#EDEEF0] border border-slate-200 dark:border-white/10">
-                      {exp.payment_method}
+                    <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold uppercase bg-[var(--glass-secondary)] text-[var(--text-secondary)] border border-[var(--border-glass)]">
+                      {expense.payment_method}
                     </span>
                   </td>
-                  <td className="px-6 py-4 text-right font-bold text-rose-600">
-                    - {formatCurrency(exp.amount)}
+                  <td className="px-6 py-4 font-bold font-mono text-[var(--color-error)] text-right tabular-nums">
+                    - {formatCurrency(expense.amount)}
                   </td>
                 </tr>
               ))}
@@ -293,28 +284,28 @@ export default function ExpensesPage() {
         </div>
 
         {/* Pagination Footer */}
-        <div className="px-6 py-4 border-t border-slate-100 dark:border-white/[0.08] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 dark:text-[#8A8F98] bg-slate-50/50 dark:bg-[#181A1F]/50">
+        <div className="px-6 py-4 border-t border-[var(--border-divider)] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[var(--text-secondary)] bg-[var(--glass-secondary)]">
           <div>
-            Showing <span className="font-bold text-slate-800 dark:text-[#EDEEF0]">{(currentPage - 1) * pageSize + 1}</span> to{' '}
-            <span className="font-bold text-slate-800 dark:text-[#EDEEF0]">{Math.min(currentPage * pageSize, filteredExpenses.length)}</span> of{' '}
-            <span className="font-bold text-slate-800 dark:text-[#EDEEF0]">{filteredExpenses.length}</span> expense slips
+            Showing <span className="font-bold text-[var(--text-primary)]">{(currentPage - 1) * pageSize + 1}</span> to{' '}
+            <span className="font-bold text-[var(--text-primary)]">{Math.min(currentPage * pageSize, filteredExpenses.length)}</span> of{' '}
+            <span className="font-bold text-[var(--text-primary)]">{filteredExpenses.length}</span> expense slips
           </div>
 
           <div className="flex items-center gap-2">
             <button
               onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
               disabled={currentPage === 1}
-              className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#181A1F] text-slate-700 dark:text-[#EDEEF0] hover:bg-slate-50 dark:hover:bg-[#181A1F]/80 disabled:opacity-40 font-semibold transition-colors"
+              className="px-3 py-1.5 rounded-lg border border-[var(--border-glass)] bg-[var(--glass-secondary)] text-[var(--text-primary)] hover:bg-[var(--glass-primary)] disabled:opacity-40 font-semibold transition-colors"
             >
               Previous
             </button>
-            <span className="px-2 font-bold text-slate-700 dark:text-[#EDEEF0]">
+            <span className="px-2 font-bold text-[var(--text-primary)]">
               Page {currentPage} of {totalPages}
             </span>
             <button
               onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
               disabled={currentPage === totalPages}
-              className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-white/10 bg-white dark:bg-[#181A1F] text-slate-700 dark:text-[#EDEEF0] hover:bg-slate-50 dark:hover:bg-[#181A1F]/80 disabled:opacity-40 font-semibold transition-colors"
+              className="px-3 py-1.5 rounded-lg border border-[var(--border-glass)] bg-[var(--glass-secondary)] text-[var(--text-primary)] hover:bg-[var(--glass-primary)] disabled:opacity-40 font-semibold transition-colors"
             >
               Next
             </button>
@@ -322,15 +313,15 @@ export default function ExpensesPage() {
         </div>
       </div>
 
-      {/* Add Expense Modal */}
+      {/* Add Expense Modal - Matte Glass Floating */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in">
-          <div className="bg-white dark:bg-[#121317] rounded-3xl p-6 shadow-2xl border border-slate-200 dark:border-white/10 max-w-sm w-full space-y-4 text-slate-900 dark:text-[#EDEEF0]">
-            <div className="flex items-center justify-between">
-              <h3 className="font-bold text-base text-slate-900">{t.expenses.addExpense}</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-md animate-in fade-in">
+          <div className="matte-glass-floating rounded-3xl p-6 max-w-sm w-full space-y-4 text-[var(--text-primary)]">
+            <div className="flex items-center justify-between pb-3 border-b border-[var(--border-divider)]">
+              <h3 className="font-bold text-base text-[var(--text-primary)]">{t.expenses.addExpense}</h3>
               <button
                 onClick={() => setIsModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600"
+                className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -338,7 +329,7 @@ export default function ExpensesPage() {
 
             <form onSubmit={handleAddExpense} className="space-y-3 text-xs">
               <div>
-                <label className="font-bold text-slate-600 block mb-1">Amount (₹) *</label>
+                <label className="font-bold text-[var(--text-secondary)] block mb-1">Amount (₹) *</label>
                 <input
                   type="number"
                   required
@@ -346,64 +337,64 @@ export default function ExpensesPage() {
                   value={amount}
                   onChange={e => setAmount(e.target.value)}
                   placeholder="e.g. 500"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-base font-bold text-slate-900"
+                  className="w-full matte-glass-card rounded-xl px-4 py-2.5 text-base font-bold text-[var(--text-primary)] font-mono"
                 />
               </div>
 
               <div>
-                <label className="font-bold text-slate-600 block mb-1">Category</label>
+                <label className="font-bold text-[var(--text-secondary)] block mb-1">Category</label>
                 <select
                   value={category}
                   onChange={e => setCategory(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-800"
+                  className="w-full matte-glass-card rounded-xl px-3 py-2 text-[var(--text-primary)]"
                 >
-                  <option value="Electricity & Utilities">Electricity & Utilities</option>
-                  <option value="Transport & Logistics">Transport & Logistics</option>
-                  <option value="Staff & Salary">Staff & Salary</option>
-                  <option value="Shop Maintenance">Shop Maintenance</option>
-                  <option value="Rent">Shop Rent</option>
-                  <option value="Tea & Refreshments">Tea & Refreshments</option>
-                  <option value="Other">Other Miscellaneous</option>
+                  <option value="Electricity & Utilities" className="bg-[var(--bg-main)] text-[var(--text-primary)]">Electricity & Utilities</option>
+                  <option value="Transport & Logistics" className="bg-[var(--bg-main)] text-[var(--text-primary)]">Transport & Logistics</option>
+                  <option value="Staff & Salary" className="bg-[var(--bg-main)] text-[var(--text-primary)]">Staff & Salary</option>
+                  <option value="Shop Maintenance" className="bg-[var(--bg-main)] text-[var(--text-primary)]">Shop Maintenance</option>
+                  <option value="Rent" className="bg-[var(--bg-main)] text-[var(--text-primary)]">Shop Rent</option>
+                  <option value="Tea & Refreshments" className="bg-[var(--bg-main)] text-[var(--text-primary)]">Tea & Refreshments</option>
+                  <option value="Other" className="bg-[var(--bg-main)] text-[var(--text-primary)]">Other Miscellaneous</option>
                 </select>
               </div>
 
               <div>
-                <label className="font-bold text-slate-600 block mb-1">Payment Method</label>
+                <label className="font-bold text-[var(--text-secondary)] block mb-1">Payment Method</label>
                 <select
                   value={paymentMethod}
                   onChange={e => setPaymentMethod(e.target.value as PaymentMethod)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-800"
+                  className="w-full matte-glass-card rounded-xl px-3 py-2 text-[var(--text-primary)]"
                 >
-                  <option value="cash">Cash</option>
-                  <option value="upi">UPI / GPay</option>
-                  <option value="bank_transfer">Bank Transfer</option>
+                  <option value="cash" className="bg-[var(--bg-main)] text-[var(--text-primary)]">Cash</option>
+                  <option value="upi" className="bg-[var(--bg-main)] text-[var(--text-primary)]">UPI / GPay</option>
+                  <option value="bank_transfer" className="bg-[var(--bg-main)] text-[var(--text-primary)]">Bank Transfer</option>
                 </select>
               </div>
 
               <div>
-                <label className="font-bold text-slate-600 block mb-1">Expense Date</label>
+                <label className="font-bold text-[var(--text-secondary)] block mb-1">Expense Date</label>
                 <input
                   type="date"
                   value={expenseDate}
                   onChange={e => setExpenseDate(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-800"
+                  className="w-full matte-glass-card rounded-xl px-3 py-2 text-[var(--text-primary)]"
                 />
               </div>
 
               <div>
-                <label className="font-bold text-slate-600 block mb-1">Notes / Description</label>
+                <label className="font-bold text-[var(--text-secondary)] block mb-1">Notes / Description</label>
                 <input
                   type="text"
                   value={description}
                   onChange={e => setDescription(e.target.value)}
                   placeholder="e.g. APMC tempo auto freight charges"
-                  className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-800"
+                  className="w-full matte-glass-card rounded-xl px-3 py-2 text-[var(--text-primary)]"
                 />
               </div>
 
               <button
                 type="submit"
-                className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow mt-2"
+                className="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white font-bold text-xs shadow-md mt-2 transition-all"
               >
                 Record Business Expense
               </button>

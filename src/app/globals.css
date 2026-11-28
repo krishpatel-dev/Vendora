@@ -3,48 +3,106 @@
 @tailwind utilities;
 
 :root {
-  --color-page: #F8F9FA;
-  --color-surface: #FFFFFF;
-  --color-raised: #F1F3F5;
-  --color-border: rgba(0, 0, 0, 0.08);
-  --color-text: #0F172A;
-  --color-muted: #64748B;
-  --color-faint: #94A3B8;
-  --color-accent: #047857; /* Darker emerald green: professional retail green */
-  --color-accent-hover: #065F46; /* Emerald 800 */
+  /* Brand and Palette Tokens - Light Mode */
+  --bg-main: #F2F6F4;
+  --bg-secondary: #EAF0EC;
+  --glass-primary: rgba(255, 255, 255, 0.76);
+  --glass-secondary: rgba(255, 255, 255, 0.55);
+  --glass-sidebar: rgba(255, 255, 255, 0.82);
+  --glass-floating: rgba(255, 255, 255, 0.90);
+  --glass-card: rgba(255, 255, 255, 0.72);
+  --glass-card-hover: rgba(255, 255, 255, 0.88);
+
+  --text-primary: #17251F;
+  --text-secondary: #68766F;
+  --text-muted: #89958E;
+
+  --emerald-primary: #087F5B;
+  --emerald-hover: #066B4D;
+  --emerald-soft: #E3F2EB;
+  --emerald-border: rgba(8, 127, 91, 0.22);
+
+  --border-glass: rgba(135, 160, 145, 0.22);
+  --border-glass-subtle: rgba(135, 160, 145, 0.14);
+  --border-divider: #E2EAE5;
+
+  --color-success: #138A5B;
+  --color-warning: #D58B25;
+  --color-error: #D94C58;
+  --color-info: #3978C6;
+
+  /* Backward-compatible token mappings */
+  --color-page: var(--bg-main);
+  --color-surface: var(--glass-primary);
+  --color-raised: var(--bg-secondary);
+  --color-border: var(--border-glass);
+  --color-text: var(--text-primary);
+  --color-muted: var(--text-secondary);
+  --color-faint: var(--text-muted);
+  --color-accent: var(--emerald-primary);
+  --color-accent-hover: var(--emerald-hover);
   --color-accent-ink: #FFFFFF;
-  --color-ok: #047857;
-  --color-warn: #CA8A04;
-  --color-error: #DC2626;
+  --color-ok: var(--color-success);
+  --color-warn: var(--color-warning);
+  --color-error: var(--color-error);
 }
 
 .dark {
-  --color-page: #0B0C0E;
-  --color-surface: #121317;
-  --color-raised: #181A1F;
-  --color-border: rgba(255, 255, 255, 0.08);
-  --color-text: #EDEEF0;
-  --color-muted: #8A8F98;
-  --color-faint: #5A5F68;
-  --color-accent: #10B981; /* High contrast emerald for dark surfaces */
-  --color-accent-hover: #059669;
-  --color-accent-ink: #022C22;
-  --color-ok: #4ADE80;
-  --color-warn: #FACC15;
-  --color-error: #F87171;
+  /* Brand and Palette Tokens - Dark Mode */
+  --bg-main: #111A17;
+  --bg-secondary: #17221D;
+  --glass-primary: rgba(32, 44, 39, 0.82);
+  --glass-secondary: rgba(39, 53, 46, 0.65);
+  --glass-sidebar: rgba(25, 36, 31, 0.88);
+  --glass-floating: rgba(28, 40, 35, 0.92);
+  --glass-card: rgba(32, 44, 39, 0.75);
+  --glass-card-hover: rgba(39, 53, 46, 0.88);
+
+  --text-primary: #F0F6F2;
+  --text-secondary: #A5B5AB;
+  --text-muted: #788A7F;
+
+  --emerald-primary: #35B889;
+  --emerald-hover: #49C99A;
+  --emerald-soft: rgba(53, 184, 137, 0.13);
+  --emerald-border: rgba(53, 184, 137, 0.28);
+
+  --border-glass: rgba(140, 170, 150, 0.16);
+  --border-glass-subtle: rgba(140, 170, 150, 0.10);
+  --border-divider: rgba(140, 170, 150, 0.13);
+
+  --color-success: #48C78E;
+  --color-warning: #E9AD51;
+  --color-error: #F07883;
+  --color-info: #75A9EA;
+
+  /* Backward-compatible token mappings */
+  --color-page: var(--bg-main);
+  --color-surface: var(--glass-primary);
+  --color-raised: var(--bg-secondary);
+  --color-border: var(--border-glass);
+  --color-text: var(--text-primary);
+  --color-muted: var(--text-secondary);
+  --color-faint: var(--text-muted);
+  --color-accent: var(--emerald-primary);
+  --color-accent-hover: var(--emerald-hover);
+  --color-accent-ink: #07251B;
+  --color-ok: var(--color-success);
+  --color-warn: var(--color-warning);
+  --color-error: var(--color-error);
 }
 
 html {
-  background-color: var(--color-page);
-  color: var(--color-text);
+  background-color: var(--bg-main);
+  color: var(--text-primary);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   transition: background-color 0.25s ease, color 0.25s ease;
   scroll-behavior: smooth;
 }
 
 body {
-  background-color: var(--color-page);
-  color: var(--color-text);
+  background-color: var(--bg-main);
+  color: var(--text-primary);
   margin: 0;
   padding: 0;
   overflow-x: hidden;
@@ -55,4 +113,66 @@ body {
 /* Tabular numerals for code and data */
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+@layer utilities {
+  /* Matte Glass Utility Classes */
+  .matte-glass-primary {
+    background-color: var(--glass-primary);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+    border: 1px solid var(--border-glass);
+    box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.03);
+  }
+  .dark .matte-glass-primary {
+    box-shadow: 0 6px 24px -2px rgba(0, 0, 0, 0.35);
+  }
+
+  .matte-glass-secondary {
+    background-color: var(--glass-secondary);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid var(--border-glass);
+    box-shadow: 0 2px 10px -1px rgba(0, 0, 0, 0.02);
+  }
+  .dark .matte-glass-secondary {
+    box-shadow: 0 4px 16px -1px rgba(0, 0, 0, 0.25);
+  }
+
+  .matte-glass-floating {
+    background-color: var(--glass-floating);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    border: 1px solid var(--border-glass);
+    box-shadow: 0 12px 36px -4px rgba(0, 0, 0, 0.08);
+  }
+  .dark .matte-glass-floating {
+    box-shadow: 0 16px 40px -4px rgba(0, 0, 0, 0.45);
+  }
+
+  .matte-glass-sidebar {
+    background-color: var(--glass-sidebar);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    border-right: 1px solid var(--border-glass);
+  }
+
+  .matte-glass-card {
+    background-color: var(--glass-card);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid var(--border-glass);
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .matte-glass-card:hover {
+    background-color: var(--glass-card-hover);
+    border-color: var(--emerald-border);
+  }
+
+  .matte-glass-interactive {
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .matte-glass-interactive:hover {
+    background-color: var(--glass-card-hover);
+  }
 }

@@ -10,21 +10,46 @@ export default {
   theme: {
     extend: {
       colors: {
-        page: "var(--color-page, #F8F9FA)",
-        surface: "var(--color-surface, #FFFFFF)",
-        raised: "var(--color-raised, #F1F3F5)",
-        border: "var(--color-border, rgba(0, 0, 0, 0.08))",
-        text: "var(--color-text, #0F172A)",
-        muted: "var(--color-muted, #64748B)",
-        faint: "var(--color-faint, #94A3B8)",
+        // Theme-aware tokens mapped to CSS variables
+        page: "var(--bg-main, #F2F6F4)",
+        surface: "var(--glass-primary, rgba(255, 255, 255, 0.76))",
+        raised: "var(--bg-secondary, #EAF0EC)",
+        border: "var(--border-glass, rgba(135, 160, 145, 0.22))",
+        text: "var(--text-primary, #17251F)",
+        muted: "var(--text-secondary, #68766F)",
+        faint: "var(--text-muted, #89958E)",
+
+        // Brand Palette
+        'bg-main': "var(--bg-main, #F2F6F4)",
+        'bg-secondary': "var(--bg-secondary, #EAF0EC)",
+        'glass-primary': "var(--glass-primary, rgba(255, 255, 255, 0.76))",
+        'glass-secondary': "var(--glass-secondary, rgba(255, 255, 255, 0.55))",
+        'glass-sidebar': "var(--glass-sidebar, rgba(255, 255, 255, 0.82))",
+        'glass-floating': "var(--glass-floating, rgba(255, 255, 255, 0.90))",
+        'text-primary': "var(--text-primary, #17251F)",
+        'text-secondary': "var(--text-secondary, #68766F)",
+        'text-muted': "var(--text-muted, #89958E)",
+        'border-glass': "var(--border-glass, rgba(135, 160, 145, 0.22))",
+        'border-divider': "var(--border-divider, #E2EAE5)",
+
+        // Emerald Brand Accents
+        'emerald-brand': {
+          DEFAULT: "var(--emerald-primary, #087F5B)",
+          hover: "var(--emerald-hover, #066B4D)",
+          soft: "var(--emerald-soft, #E3F2EB)",
+          border: "var(--emerald-border, rgba(8, 127, 91, 0.22))",
+        },
         accent: {
-          DEFAULT: "var(--color-accent, #047857)",
-          hover: "var(--color-accent-hover, #065F46)",
+          DEFAULT: "var(--emerald-primary, #087F5B)",
+          hover: "var(--emerald-hover, #066B4D)",
           ink: "var(--color-accent-ink, #FFFFFF)",
         },
-        ok: "var(--color-ok, #047857)",
-        warn: "var(--color-warn, #CA8A04)",
-        error: "var(--color-error, #DC2626)",
+
+        // Status Semantics
+        ok: "var(--color-success, #138A5B)",
+        warn: "var(--color-warning, #D58B25)",
+        error: "var(--color-error, #D94C58)",
+        info: "var(--color-info, #3978C6)",
       },
       fontFamily: {
         sans: [
