@@ -10,14 +10,13 @@ import { Language } from '@/types/database';
 import {
   Menu,
   Globe,
-  Wifi,
-  WifiOff,
   RefreshCw,
   Store,
   LogOut,
   LogIn,
   Sun,
-  Moon
+  Moon,
+  ChevronDown
 } from 'lucide-react';
 
 interface HeaderProps {
@@ -35,17 +34,16 @@ export function Header({ onToggleSidebar }: HeaderProps) {
     isOnline,
     pendingSyncCount,
     syncOfflineData,
-    isDemoMode,
     business
   } = useApp();
 
   const { user, signOut, isConfigured } = useAuth();
 
-  const storeName = user?.user_metadata?.store_name || business.name;
+  const storeName = user?.user_metadata?.store_name || business.name || 'Shree Ganesh General Store & Kirana';
   const ownerName = user?.user_metadata?.full_name || 'Rajesh Kumar';
 
   return (
-    <header className="sticky top-0 z-20 h-16 matte-glass-primary border-b border-[var(--border-glass)] px-4 sm:px-6 flex items-center justify-between transition-colors duration-200">
+    <header className="h-16 matte-glass-primary rounded-2xl border border-[var(--border-glass)] shadow-sm px-4 sm:px-6 flex items-center justify-between transition-colors duration-200 mb-3.5">
       {/* Left: Mobile hamburger & Store details */}
       <div className="flex items-center gap-3">
         <button
@@ -70,13 +68,13 @@ export function Header({ onToggleSidebar }: HeaderProps) {
               )}
             </h1>
             <p className="text-xs text-[var(--text-muted)] hidden sm:block">
-              {ownerName} • {business.address?.split(',')[0]}
+              {ownerName} • Shop 12
             </p>
           </div>
         </div>
       </div>
 
-      {/* Right Controls: Offline Status, Theme Toggle, Language & Auth */}
+      {/* Right Controls: Theme Toggle, Online Status, Language & Auth */}
       <div className="flex items-center gap-2 sm:gap-3">
         {/* Theme Toggle Button */}
         <button
@@ -112,54 +110,50 @@ export function Header({ onToggleSidebar }: HeaderProps) {
                 <span>{pendingSyncCount} {t.common.pendingSync}</span>
               </button>
             ) : (
-              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[var(--glass-secondary)] text-[var(--text-secondary)] border border-[var(--border-glass)] text-xs font-mono">
-                <Wifi className="w-3.5 h-3.5 text-[var(--emerald-primary)]" />
-                <span className="hidden md:inline">{t.common.online}</span>
+              <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--glass-secondary)] text-[var(--text-secondary)] border border-[var(--border-glass)] text-xs font-medium">
+                <span className="w-2 h-2 rounded-full bg-[var(--emerald-primary)] animate-pulse" />
+                <span>Online</span>
               </div>
             )
           ) : (
-            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-amber-500/15 text-[var(--color-warning)] border border-amber-500/30 text-xs font-semibold">
-              <WifiOff className="w-3.5 h-3.5" />
-              <span>{t.common.offline}</span>
+            <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/10 text-[var(--color-warning)] border border-amber-500/20 text-xs font-medium">
+              <span className="w-2 h-2 rounded-full bg-amber-500" />
+              <span>Offline</span>
             </div>
           )}
         </div>
 
-        {/* Multilingual Selector: English, Hindi, Gujarati */}
-        <div className="relative flex items-center bg-[var(--glass-secondary)] rounded-full p-0.5 border border-[var(--border-glass)]">
-          <div className="pl-2 pr-1 text-[var(--text-muted)]">
-            <Globe className="w-3.5 h-3.5" />
+        {/* Language Selector */}
+        <div className="relative flex items-center">
+          <div className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[var(--glass-secondary)] border border-[var(--border-glass)] text-xs text-[var(--text-secondary)] font-medium">
+            <Globe className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+            <select
+              value={language}
+              onChange={e => setLanguage(e.target.value as Language)}
+              className="bg-transparent text-xs text-[var(--text-primary)] font-medium focus:outline-none cursor-pointer pr-1"
+            >
+              <option value="en" className="dark:bg-[#161B22] dark:text-white">English</option>
+              <option value="hi" className="dark:bg-[#161B22] dark:text-white">हिंदी (Hindi)</option>
+              <option value="gu" className="dark:bg-[#161B22] dark:text-white">ગુજરાતી (Gujarati)</option>
+              <option value="hinglish" className="dark:bg-[#161B22] dark:text-white">Hinglish</option>
+            </select>
           </div>
-          <select
-            value={language}
-            onChange={e => setLanguage(e.target.value as Language)}
-            className="bg-transparent text-xs font-semibold text-[var(--text-primary)] py-1 pr-2.5 pl-0.5 rounded-full cursor-pointer focus:outline-none"
-            aria-label="Select Language"
-          >
-            <option value="en" className="bg-[var(--bg-main)] text-[var(--text-primary)]">English</option>
-            <option value="hi" className="bg-[var(--bg-main)] text-[var(--text-primary)]">हिंदी (Hindi)</option>
-            <option value="gu" className="bg-[var(--bg-main)] text-[var(--text-primary)]">ગુજરાતી (Gujarati)</option>
-          </select>
         </div>
 
-        {/* User Account / Sign In / Sign Out */}
+        {/* Auth / Sign In Button */}
         {user ? (
-          <div className="flex items-center gap-2 pl-1 border-l border-[var(--border-divider)]">
-            <div className="w-8 h-8 rounded-full bg-[var(--emerald-primary)] text-white font-bold flex items-center justify-center text-xs font-mono" title={user.email || 'User'}>
-              {(user.user_metadata?.full_name || user.email || 'U')[0].toUpperCase()}
-            </div>
-            <button
-              onClick={() => signOut()}
-              className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--color-error)] hover:bg-[var(--glass-secondary)] transition-colors"
-              title="Sign Out"
-            >
-              <LogOut className="w-4 h-4" />
-            </button>
-          </div>
+          <button
+            onClick={() => signOut()}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--glass-secondary)] hover:bg-rose-500/10 hover:text-[var(--color-error)] border border-[var(--border-glass)] text-xs font-semibold text-[var(--text-primary)] transition-colors"
+            title="Sign out of account"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Sign Out</span>
+          </button>
         ) : (
           <Link
             href="/login"
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[var(--glass-secondary)] hover:bg-[var(--glass-primary)] text-[var(--text-primary)] text-xs font-semibold border border-[var(--border-glass)] transition-colors"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--glass-secondary)] hover:bg-[var(--glass-primary)] border border-[var(--border-glass)] text-xs font-semibold text-[var(--text-primary)] transition-colors shadow-xs"
           >
             <LogIn className="w-3.5 h-3.5 text-[var(--emerald-primary)]" />
             <span>Sign In</span>

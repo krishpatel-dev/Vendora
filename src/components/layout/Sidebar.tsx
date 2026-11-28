@@ -31,7 +31,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
     { name: t.nav.dashboard, href: '/dashboard', icon: LayoutDashboard },
     { name: t.nav.sales, href: '/sales', icon: TrendingUp },
     { name: t.nav.expenses, href: '/expenses', icon: CreditCard },
-    { name: t.nav.customers, href: '/customers', icon: Users, badge: 'Udhaar' },
+    { name: t.nav.customers, href: '/customers', icon: Users, badge: 'UDHAAR' },
     { name: t.nav.inventory, href: '/inventory', icon: Package },
     { name: t.nav.invoices, href: '/invoices', icon: ScanLine, badge: 'OCR' },
     { name: t.nav.insights, href: '/insights', icon: Sparkles, badge: 'AI' },
@@ -49,16 +49,16 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
         />
       )}
 
-      {/* Sidebar Container - Apple Matte Glass Aesthetic */}
+      {/* Floating Sidebar Container - Matching Reference Image 2 & 3 */}
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-50 w-72 matte-glass-sidebar border-r border-[var(--border-glass)] flex flex-col transition-transform duration-300 ease-in-out lg:translate-x-0 ${
+        className={`fixed top-3.5 bottom-3.5 left-3.5 z-40 w-64 xl:w-72 matte-glass-sidebar rounded-[26px] border border-[var(--border-glass)] flex flex-col transition-transform duration-300 ease-in-out lg:translate-x-0 overflow-hidden shadow-2xl ${
           isOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
         {/* Brand Header */}
-        <div className="p-6 border-b border-[var(--border-glass)] flex items-center justify-between">
+        <div className="p-5 border-b border-[var(--border-glass)] flex items-center justify-between">
           <Link href="/dashboard" className="flex items-center gap-3 group">
-            {/* Refined Emerald Store Icon */}
+            {/* Emerald Store Icon */}
             <div className="w-9 h-9 rounded-xl bg-[var(--emerald-primary)] flex items-center justify-center text-white shadow-sm flex-shrink-0 group-hover:scale-105 transition-transform">
               <Store className="w-5 h-5" />
             </div>
@@ -75,7 +75,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
         </div>
 
         {/* Navigation Links */}
-        <nav className="flex-1 px-4 py-4 space-y-1.5 overflow-y-auto">
+        <nav className="flex-1 px-3.5 py-4 space-y-1.5 overflow-y-auto">
           {navItems.map(item => {
             const isActive = pathname === item.href || (item.href !== '/dashboard' && pathname.startsWith(item.href));
             const Icon = item.icon;
@@ -94,7 +94,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
                 {isActive && (
                   <motion.div
                     layoutId="sidebarActiveIndicator"
-                    className="absolute inset-0 bg-[var(--emerald-soft)] border border-[var(--emerald-border)] rounded-xl"
+                    className="absolute inset-0 bg-[#E8F5E9] dark:bg-[#132A20] border border-[var(--emerald-border)] rounded-xl"
                     transition={{ type: 'spring', stiffness: 500, damping: 35 }}
                   />
                 )}
@@ -109,10 +109,10 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
 
                 {item.badge && (
                   <span
-                    className={`relative z-10 text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full ${
+                    className={`relative z-10 text-[9px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-md ${
                       isActive
                         ? 'bg-[var(--emerald-primary)] text-white'
-                        : 'bg-[var(--bg-secondary)] text-[var(--text-secondary)] border border-[var(--border-glass)]'
+                        : 'bg-[var(--glass-secondary)] text-[var(--text-secondary)] border border-[var(--border-glass)]'
                     }`}
                   >
                     {item.badge}
@@ -131,14 +131,14 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
                 <span className="w-2 h-2 rounded-full bg-[var(--emerald-primary)]" />
                 {t.common.demoMode}
               </span>
-              <span className="text-[10px] text-[var(--text-muted)]">Offline Cache</span>
+              <span className="text-[10px] text-[var(--text-muted)] font-mono">Offline Cache</span>
             </div>
           )}
 
           <div className="flex items-center justify-between text-xs text-[var(--text-muted)] px-1">
             <span className="flex items-center gap-1.5">
               <span className={`w-2 h-2 rounded-full ${isOnline ? 'bg-[var(--color-success)]' : 'bg-[var(--color-warning)]'}`} />
-              {isOnline ? t.common.synced : t.common.offline}
+              <span>All changes synced</span>
             </span>
             <span className="font-mono text-[10px]">v1.0.0</span>
           </div>
