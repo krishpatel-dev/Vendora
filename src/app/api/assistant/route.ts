@@ -80,17 +80,19 @@ function fallbackIndianRetailParser(
 ): IntentAnalysisResult {
   const effectiveLang = (['en', 'hi', 'gu'].includes(lang) ? lang : 'hi') as 'en' | 'hi' | 'gu';
 
-  // Normalize phonetic and Indian English/Hinglish speech variations
+  // Normalize phonetic and Indian English/Hinglish speech recognition (ASR) variations
   const normalized = text
     .toLowerCase()
     .replace(/[?,.!:;'"()]/g, ' ')
-    .replace(/\b(udhar|udhaar|udhari|udhaari|udhariya|udhare|udharr|udharo)\b/g, 'udhaar')
-    .replace(/\b(baki|baaki|bakee|bakaya|baaqi)\b/g, 'baaki')
-    .replace(/\b(kharch|kharcha|kharche|kharcho|kharchi|kharcha-pani)\b/g, 'kharcha')
-    .replace(/\b(kamai|munafa|munafaa|faida|fayda|bachat|kamaya)\b/g, 'profit')
-    .replace(/\b(maal|saman|saaman|goods)\b/g, 'stock')
+    .replace(/\b(udhar|udhaar|udhari|udhaari|udhariya|udhare|udharr|udharo|udar|udaar|uthar)\b/g, 'udhaar')
+    .replace(/\b(baki|baaki|bakee|bakaya|baaqi|lena|lene|dues|pending)\b/g, 'baaki')
+    .replace(/\b(kharch|kharcha|kharche|kharcho|kharchi|kharcha-pani|expence|expanse|expenses)\b/g, 'kharcha')
+    .replace(/\b(kamai|munafa|munafaa|faida|fayda|bachat|kamaya|prophet|proffit|margins)\b/g, 'profit')
+    .replace(/\b(maal|saman|saaman|goods|inventry)\b/g, 'stock')
     .replace(/\b(hisab|hisaab)\b/g, 'report')
-    .replace(/\b(bikri|becha|bechi|becho|vikri)\b/g, 'sale')
+    .replace(/\b(bikri|becha|bechi|becho|vikri|sales|sail|sails|cell|cells|sel|seles|sell|sells|series|turnover|revenue|collection|dhandha|dhandho|vyapar|vyapaar|aamdani|सेल|सेल्स)\b/g, 'sale')
+    .replace(/\b(maggie|magi|meggi)\b/g, 'maggi')
+    .replace(/\b(aata|ata)\b/g, 'atta')
     .replace(/\s+/g, ' ')
     .trim();
 
@@ -313,7 +315,8 @@ function fallbackIndianRetailParser(
     normalized.includes('becha') ||
     normalized.includes('galla') ||
     normalized.includes('बिक्री') ||
-    normalized.includes('વેચાણ');
+    normalized.includes('વેચાણ') ||
+    (normalized.includes('aaj') && normalized.includes('total') && normalized.includes('kitn'));
 
   if (isSalesQuery) {
     return {
@@ -653,7 +656,7 @@ export async function POST(req: NextRequest) {
     if (apiKey && apiKey !== 'your_gemini_api_key_here') {
       try {
         const genAI = new GoogleGenerativeAI(apiKey);
-        const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+        const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
 
         const ctxSales = context?.todaySales ?? 0;
         const ctxExpenses = context?.todayExpenses ?? 0;
