@@ -59,7 +59,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           whileHover={{ scale: 1.04, y: -2 }}
           whileTap={{ scale: 0.96 }}
           onClick={() => setIsVoiceOpen(true)}
-          className="group relative flex items-center gap-2.5 px-5 py-3.5 rounded-full bg-[#057A55] hover:bg-[#046C4E] dark:bg-[#057A55] dark:hover:bg-[#046C4E] text-white font-semibold text-sm backdrop-blur-xl border border-white/25 dark:border-emerald-300/25 shadow-[0_8px_30px_rgba(5,122,85,0.32)] dark:shadow-[0_8px_32px_rgba(0,0,0,0.6)] transition-all duration-200 cursor-pointer overflow-hidden"
+          className="group relative flex items-center gap-2.5 px-5 py-3.5 rounded-full bg-[#057A55]/70 hover:bg-[#057A55]/85 dark:bg-[#057A55]/70 dark:hover:bg-[#057A55]/85 text-white font-semibold text-sm backdrop-blur-2xl border border-white/35 dark:border-emerald-300/35 shadow-[0_8px_32px_rgba(5,122,85,0.35)] dark:shadow-[0_8px_32px_rgba(0,0,0,0.65)] transition-all duration-200 cursor-pointer overflow-hidden"
           aria-label="Open Voice Assistant"
         >
           {/* Subtle live soundwave pulse */}

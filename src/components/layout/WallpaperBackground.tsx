@@ -12,13 +12,13 @@ export function WallpaperBackground() {
       className="fixed inset-0 pointer-events-none z-0 overflow-hidden"
       aria-hidden="true"
     >
-      {/* Light Theme Abstract 3D Layered Wallpaper (White, Silver & Cool Grey Curves - Matching Reference Image 2) */}
+      {/* Light Theme Abstract 3D Layered Wallpaper (High-Contrast White, Grey & Charcoal/Black Ribbon Mixture) */}
       <div
         className={`absolute inset-0 transition-opacity duration-500 ease-in-out ${
           isDark ? 'opacity-0' : 'opacity-100'
         }`}
         style={{
-          background: 'linear-gradient(135deg, #F8FAFC 0%, #EEF2F6 40%, #E2E8F0 100%)'
+          background: 'linear-gradient(135deg, #F8FAFC 0%, #E2E8F0 50%, #CBD5E1 100%)'
         }}
       >
         <svg
@@ -29,94 +29,97 @@ export function WallpaperBackground() {
           preserveAspectRatio="xMidYMid slice"
         >
           <defs>
-            <linearGradient id="lightRibbon1" x1="15%" y1="0%" x2="85%" y2="100%">
+            {/* Dark graphite & slate ribbon gradient for bold contrast */}
+            <linearGradient id="lightDarkRibbon1" x1="15%" y1="0%" x2="85%" y2="100%">
+              <stop offset="0%" stopColor="#1E293B" stopOpacity="0.82" />
+              <stop offset="35%" stopColor="#334155" stopOpacity="0.75" />
+              <stop offset="70%" stopColor="#64748B" stopOpacity="0.65" />
+              <stop offset="100%" stopColor="#94A3B8" stopOpacity="0.45" />
+            </linearGradient>
+
+            {/* Midtone silver-grey ribbon gradient */}
+            <linearGradient id="lightGreyRibbon2" x1="90%" y1="10%" x2="10%" y2="90%">
+              <stop offset="0%" stopColor="#0F172A" stopOpacity="0.65" />
+              <stop offset="40%" stopColor="#475569" stopOpacity="0.55" />
+              <stop offset="80%" stopColor="#94A3B8" stopOpacity="0.45" />
+              <stop offset="100%" stopColor="#E2E8F0" stopOpacity="0.30" />
+            </linearGradient>
+
+            {/* Crisp white/silver folding ribbon */}
+            <linearGradient id="lightWhiteRibbon3" x1="30%" y1="0%" x2="70%" y2="100%">
               <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.95" />
-              <stop offset="40%" stopColor="#E6ECF2" stopOpacity="0.85" />
-              <stop offset="80%" stopColor="#D5DFE8" stopOpacity="0.75" />
-              <stop offset="100%" stopColor="#C4CFDB" stopOpacity="0.65" />
+              <stop offset="50%" stopColor="#E2E8F0" stopOpacity="0.85" />
+              <stop offset="100%" stopColor="#CBD5E1" stopOpacity="0.60" />
             </linearGradient>
 
-            <linearGradient id="lightRibbon2" x1="90%" y1="10%" x2="10%" y2="90%">
-              <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.9" />
-              <stop offset="50%" stopColor="#DFE7EE" stopOpacity="0.7" />
-              <stop offset="100%" stopColor="#CBD6E0" stopOpacity="0.5" />
+            <linearGradient id="lightSpecularLine" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.95" />
+              <stop offset="35%" stopColor="#F1F5F9" stopOpacity="0.65" />
+              <stop offset="75%" stopColor="#94A3B8" stopOpacity="0.25" />
+              <stop offset="100%" stopColor="#1E293B" stopOpacity="0.0" />
             </linearGradient>
 
-            <linearGradient id="lightRibbon3" x1="50%" y1="0%" x2="100%" y2="80%">
-              <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.85" />
-              <stop offset="50%" stopColor="#E4ECF3" stopOpacity="0.6" />
-              <stop offset="100%" stopColor="#D0DBE5" stopOpacity="0.4" />
-            </linearGradient>
-
-            <linearGradient id="lightSpecular" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.8" />
-              <stop offset="30%" stopColor="#FFFFFF" stopOpacity="0.4" />
-              <stop offset="70%" stopColor="#FFFFFF" stopOpacity="0.1" />
-              <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.0" />
-            </linearGradient>
-
-            <filter id="lightDropShadow" x="-10%" y="-10%" width="130%" height="130%">
-              <feDropShadow dx="-10" dy="15" stdDeviation="25" floodColor="#94A3B8" floodOpacity="0.18" />
+            <filter id="lightDeepShadow" x="-20%" y="-20%" width="140%" height="140%">
+              <feDropShadow dx="-12" dy="20" stdDeviation="30" floodColor="#0F172A" floodOpacity="0.28" />
             </filter>
 
-            <filter id="lightGlow" x="-20%" y="-20%" width="140%" height="140%">
-              <feGaussianBlur stdDeviation="60" />
+            <filter id="lightAmbientGlow" x="-20%" y="-20%" width="140%" height="140%">
+              <feGaussianBlur stdDeviation="80" />
             </filter>
           </defs>
 
-          {/* Ambient soft glow upper right */}
-          <circle cx="1650" cy="180" r="450" fill="#FFFFFF" opacity="0.6" filter="url(#lightGlow)" />
-          <circle cx="200" cy="900" r="400" fill="#E2E8F0" opacity="0.5" filter="url(#lightGlow)" />
+          {/* Ambient luminous glow centers */}
+          <circle cx="1650" cy="200" r="450" fill="#FFFFFF" opacity="0.75" filter="url(#lightAmbientGlow)" />
+          <circle cx="200" cy="550" r="400" fill="#64748B" opacity="0.22" filter="url(#lightAmbientGlow)" />
+          <circle cx="900" cy="950" r="500" fill="#0F172A" opacity="0.18" filter="url(#lightAmbientGlow)" />
 
-          {/* Sweeping diagonal base curve from bottom-left to top-right */}
+          {/* Bold dark charcoal/slate sweeping ribbon across center & right */}
           <path
-            d="M-200,1200 C300,1100 700,850 1150,600 C1550,380 1850,150 2150,-100 L2150,1200 Z"
-            fill="url(#lightRibbon1)"
-            filter="url(#lightDropShadow)"
+            d="M550,-100 C900,120 1300,300 1680,550 C1880,680 2020,850 2150,1050 L2150,-100 Z"
+            fill="url(#lightDarkRibbon1)"
+            filter="url(#lightDeepShadow)"
           />
 
-          {/* Upper right layered folding ribbon */}
+          {/* Prominent dark ribbon swooping behind the sidebar (mid-left) */}
           <path
-            d="M600,-150 C950,50 1350,220 1700,450 C1880,570 2000,750 2150,900 L2150,-150 Z"
-            fill="url(#lightRibbon2)"
-            filter="url(#lightDropShadow)"
-            opacity="0.85"
+            d="M-200,320 C200,380 650,480 1100,680 C1550,880 1850,1020 2150,1120 L2150,1250 L-200,1250 Z"
+            fill="url(#lightGreyRibbon2)"
+            filter="url(#lightDeepShadow)"
           />
 
-          {/* Interlocking central diagonal fold */}
+          {/* Interlocking bright white & silver folding crest */}
           <path
-            d="M-150,800 C250,750 650,550 1100,380 C1550,210 1850,50 2150,-50 L2150,500 C1750,650 1300,820 800,1020 Z"
-            fill="url(#lightRibbon3)"
+            d="M-150,1100 C300,950 700,720 1150,480 C1550,260 1850,80 2150,-60 L2150,450 C1750,620 1300,820 800,1040 Z"
+            fill="url(#lightWhiteRibbon3)"
+            filter="url(#lightDeepShadow)"
+            opacity="0.9"
+          />
+
+          {/* Specular curved highlights along ribbon ridges */}
+          <path
+            d="M-50,1080 C350,930 750,700 1200,460 C1600,240 1850,60 2050,-40"
+            stroke="url(#lightSpecularLine)"
+            strokeWidth="4"
+            fill="none"
+            opacity="0.9"
+          />
+          <path
+            d="M580,-80 C930,140 1330,320 1700,560 C1900,690 2020,840 2150,1020"
+            stroke="url(#lightSpecularLine)"
+            strokeWidth="3"
+            fill="none"
             opacity="0.75"
-          />
-
-          {/* Crisp 3D specular highlight along ribbon ridge */}
-          <path
-            d="M-50,780 C350,650 850,420 1350,240 C1650,140 1850,30 2050,-40"
-            stroke="url(#lightSpecular)"
-            strokeWidth="3.5"
-            fill="none"
-            opacity="0.85"
-          />
-
-          {/* Secondary specular rim highlight on upper fold */}
-          <path
-            d="M650,-100 C1000,100 1400,280 1750,500 C1900,600 2020,740 2150,860"
-            stroke="url(#lightSpecular)"
-            strokeWidth="2.5"
-            fill="none"
-            opacity="0.7"
           />
         </svg>
       </div>
 
-      {/* Dark Theme Abstract 3D Layered Wallpaper (Obsidian, Charcoal & Smoky Slate Curves - Matching Reference Image 3) */}
+      {/* Dark Theme Abstract 3D Layered Wallpaper (High-Contrast Obsidian, Smoky Slate & Radiant Silver/White Ribbons - Matching Reference Image 2) */}
       <div
         className={`absolute inset-0 transition-opacity duration-500 ease-in-out ${
           isDark ? 'opacity-100' : 'opacity-0'
         }`}
         style={{
-          background: 'linear-gradient(135deg, #07090C 0%, #0E1117 40%, #151921 100%)'
+          background: 'linear-gradient(135deg, #07090C 0%, #0D1016 45%, #141820 100%)'
         }}
       >
         <svg
@@ -127,83 +130,98 @@ export function WallpaperBackground() {
           preserveAspectRatio="xMidYMid slice"
         >
           <defs>
-            <linearGradient id="darkRibbon1" x1="15%" y1="0%" x2="85%" y2="100%">
-              <stop offset="0%" stopColor="#222934" stopOpacity="0.9" />
-              <stop offset="40%" stopColor="#181D25" stopOpacity="0.85" />
-              <stop offset="80%" stopColor="#11151B" stopOpacity="0.75" />
-              <stop offset="100%" stopColor="#0B0D11" stopOpacity="0.65" />
+            {/* Radiant silver/white illuminated ribbon gradient */}
+            <linearGradient id="darkSilverRibbon1" x1="10%" y1="0%" x2="90%" y2="100%">
+              <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.85" />
+              <stop offset="30%" stopColor="#CBD5E1" stopOpacity="0.70" />
+              <stop offset="65%" stopColor="#64748B" stopOpacity="0.55" />
+              <stop offset="100%" stopColor="#1E293B" stopOpacity="0.30" />
             </linearGradient>
 
-            <linearGradient id="darkRibbon2" x1="90%" y1="10%" x2="10%" y2="90%">
-              <stop offset="0%" stopColor="#2C3442" stopOpacity="0.85" />
-              <stop offset="50%" stopColor="#1E242E" stopOpacity="0.7" />
-              <stop offset="100%" stopColor="#12161D" stopOpacity="0.5" />
+            {/* Deep charcoal & obsidian base fold */}
+            <linearGradient id="darkCharcoalRibbon2" x1="85%" y1="15%" x2="15%" y2="85%">
+              <stop offset="0%" stopColor="#334155" stopOpacity="0.80" />
+              <stop offset="45%" stopColor="#1E242E" stopOpacity="0.85" />
+              <stop offset="85%" stopColor="#0F1318" stopOpacity="0.90" />
+              <stop offset="100%" stopColor="#07090C" stopOpacity="0.95" />
             </linearGradient>
 
-            <linearGradient id="darkRibbon3" x1="50%" y1="0%" x2="100%" y2="80%">
-              <stop offset="0%" stopColor="#353F4F" stopOpacity="0.7" />
-              <stop offset="50%" stopColor="#232A35" stopOpacity="0.55" />
-              <stop offset="100%" stopColor="#141820" stopOpacity="0.35" />
+            {/* Glowing mid-ribbon passing right behind sidebar */}
+            <linearGradient id="darkSidebarRibbon3" x1="0%" y1="50%" x2="100%" y2="50%">
+              <stop offset="0%" stopColor="#E2E8F0" stopOpacity="0.65" />
+              <stop offset="40%" stopColor="#94A3B8" stopOpacity="0.50" />
+              <stop offset="75%" stopColor="#475569" stopOpacity="0.35" />
+              <stop offset="100%" stopColor="#1E242E" stopOpacity="0.10" />
             </linearGradient>
 
-            <linearGradient id="darkSpecular" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#718096" stopOpacity="0.65" />
-              <stop offset="30%" stopColor="#4A5568" stopOpacity="0.35" />
-              <stop offset="70%" stopColor="#2D3748" stopOpacity="0.15" />
-              <stop offset="100%" stopColor="#1A202C" stopOpacity="0.0" />
+            {/* Crisp metallic specular edge line */}
+            <linearGradient id="darkSpecularEdge" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.95" />
+              <stop offset="35%" stopColor="#E2E8F0" stopOpacity="0.70" />
+              <stop offset="70%" stopColor="#94A3B8" stopOpacity="0.35" />
+              <stop offset="100%" stopColor="#475569" stopOpacity="0.0" />
             </linearGradient>
 
-            <filter id="darkDropShadow" x="-10%" y="-10%" width="130%" height="130%">
-              <feDropShadow dx="-10" dy="15" stdDeviation="30" floodColor="#000000" floodOpacity="0.6" />
+            <filter id="darkDeepShadow" x="-20%" y="-20%" width="140%" height="140%">
+              <feDropShadow dx="-15" dy="24" stdDeviation="35" floodColor="#000000" floodOpacity="0.75" />
             </filter>
 
-            <filter id="darkGlow" x="-20%" y="-20%" width="140%" height="140%">
-              <feGaussianBlur stdDeviation="70" />
+            <filter id="darkAmbientGlow" x="-20%" y="-20%" width="140%" height="140%">
+              <feGaussianBlur stdDeviation="80" />
             </filter>
           </defs>
 
-          {/* Ambient subtle glow upper right and bottom left */}
-          <circle cx="1650" cy="180" r="500" fill="#1E2633" opacity="0.35" filter="url(#darkGlow)" />
-          <circle cx="200" cy="900" r="450" fill="#141A23" opacity="0.4" filter="url(#darkGlow)" />
+          {/* Ambient lighting glows */}
+          <circle cx="1680" cy="180" r="500" fill="#94A3B8" opacity="0.22" filter="url(#darkAmbientGlow)" />
+          <circle cx="150" cy="500" r="450" fill="#CBD5E1" opacity="0.18" filter="url(#darkAmbientGlow)" />
+          <circle cx="800" cy="900" r="400" fill="#1E293B" opacity="0.35" filter="url(#darkAmbientGlow)" />
 
           {/* Sweeping diagonal base curve from bottom-left to top-right */}
           <path
-            d="M-200,1200 C300,1100 700,850 1150,600 C1550,380 1850,150 2150,-100 L2150,1200 Z"
-            fill="url(#darkRibbon1)"
-            filter="url(#darkDropShadow)"
+            d="M-200,1200 C300,1080 700,820 1150,560 C1550,340 1850,120 2150,-100 L2150,1200 Z"
+            fill="url(#darkCharcoalRibbon2)"
+            filter="url(#darkDeepShadow)"
           />
 
-          {/* Upper right layered folding ribbon */}
+          {/* High-visibility radiant silver ribbon sweeping from top-right across center */}
           <path
-            d="M600,-150 C950,50 1350,220 1700,450 C1880,570 2000,750 2150,900 L2150,-150 Z"
-            fill="url(#darkRibbon2)"
-            filter="url(#darkDropShadow)"
+            d="M580,-140 C950,80 1350,260 1720,500 C1900,630 2020,800 2150,960 L2150,-140 Z"
+            fill="url(#darkSilverRibbon1)"
+            filter="url(#darkDeepShadow)"
+          />
+
+          {/* Prominent bright silver ribbon passing right behind the sidebar (mid-left) matching Image 2 */}
+          <path
+            d="M-200,360 C150,420 550,520 950,700 C1350,880 1750,980 2150,1050 L2150,1180 L-200,1180 Z"
+            fill="url(#darkSidebarRibbon3)"
+            filter="url(#darkDeepShadow)"
+          />
+
+          {/* Luminous 3D specular highlight along upper ribbon ridge */}
+          <path
+            d="M600,-120 C970,100 1370,280 1740,520 C1920,640 2030,810 2150,940"
+            stroke="url(#darkSpecularEdge)"
+            strokeWidth="3.5"
+            fill="none"
             opacity="0.9"
           />
 
-          {/* Interlocking central diagonal fold */}
+          {/* Luminous 3D specular highlight along central ribbon ridge */}
           <path
-            d="M-150,800 C250,750 650,550 1100,380 C1550,210 1850,50 2150,-50 L2150,500 C1750,650 1300,820 800,1020 Z"
-            fill="url(#darkRibbon3)"
+            d="M-50,820 C350,680 850,440 1350,250 C1650,150 1850,30 2050,-40"
+            stroke="url(#darkSpecularEdge)"
+            strokeWidth="3"
+            fill="none"
             opacity="0.8"
           />
 
-          {/* Crisp 3D specular highlight along ribbon ridge */}
+          {/* Specular crest passing through sidebar zone */}
           <path
-            d="M-50,780 C350,650 850,420 1350,240 C1650,140 1850,30 2050,-40"
-            stroke="url(#darkSpecular)"
-            strokeWidth="3"
+            d="M-150,380 C180,440 580,540 980,720 C1360,900 1760,990 2080,1050"
+            stroke="url(#darkSpecularEdge)"
+            strokeWidth="2.5"
             fill="none"
             opacity="0.75"
-          />
-
-          {/* Secondary specular rim highlight on upper fold */}
-          <path
-            d="M650,-100 C1000,100 1400,280 1750,500 C1900,600 2020,740 2150,860"
-            stroke="url(#darkSpecular)"
-            strokeWidth="2"
-            fill="none"
-            opacity="0.6"
           />
         </svg>
       </div>
