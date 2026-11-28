@@ -19,8 +19,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
-      <body className="font-sans bg-slate-50 text-slate-900 antialiased">
+    <html lang="en" suppressHydrationWarning>
+      <body
+        className="font-sans antialiased text-[var(--text-primary)]"
+        suppressHydrationWarning
+      >
         <AuthProvider>
           <AppProvider>
             <AppShell>{children}</AppShell>
