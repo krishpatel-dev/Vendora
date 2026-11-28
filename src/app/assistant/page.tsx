@@ -72,6 +72,11 @@ export default function AssistantPage() {
                       <Clock className="w-3 h-3" />
                       <span>Pending</span>
                     </Badge>
+                  ) : item.status === 'clarification' ? (
+                    <Badge tone="warning">
+                      <Clock className="w-3 h-3" />
+                      <span>Clarify</span>
+                    </Badge>
                   ) : item.status === 'cancelled' ? (
                     <Badge tone="neutral">Cancelled</Badge>
                   ) : (

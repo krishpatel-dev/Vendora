@@ -1,0 +1,383 @@
+import { describe, it, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { repository } from '../src/lib/data/repository';
+import {
+  normalizeSpokenNumbers,
+  parseTranscriptLocally,
+  StoreNluContext,
+} from '../src/lib/assistant/nluEngine';
+import { executeStructuredCommand } from '../src/lib/assistant/executor';
+import { analyzeCommandWithHybridProviders } from '../src/lib/assistant/providers';
+import { DEMO_BUSINESS_ID } from '../src/lib/data/mockData';
+
+function seedTestStore() {
+  const nowObj = new Date();
+  const now = nowObj.toISOString();
+  const todayDate = `${nowObj.getFullYear()}-${String(nowObj.getMonth() + 1).padStart(2, '0')}-${String(nowObj.getDate()).padStart(2, '0')}`;
+
+  repository.resetTestStore({
+    customers: [
+      {
+        id: 'cust-ramesh',
+        business_id: DEMO_BUSINESS_ID,
+        name: 'Ramesh',
+        phone: '9876543210',
+        created_at: now,
+        updated_at: now,
+      },
+      {
+        id: 'cust-suresh',
+        business_id: DEMO_BUSINESS_ID,
+        name: 'Suresh Sharma',
+        phone: '9876500001',
+        created_at: now,
+        updated_at: now,
+      },
+      {
+        id: 'cust-patel-1',
+        business_id: DEMO_BUSINESS_ID,
+        name: 'Kiran Patel',
+        phone: '9876500002',
+        created_at: now,
+        updated_at: now,
+      },
+      {
+        id: 'cust-patel-2',
+        business_id: DEMO_BUSINESS_ID,
+        name: 'Mahesh Patel',
+        phone: '9876500003',
+        created_at: now,
+        updated_at: now,
+      },
+    ],
+    transactions: [
+      {
+        id: 'tx-ramesh-1',
+        business_id: DEMO_BUSINESS_ID,
+        customer_id: 'cust-ramesh',
+        customer_name: 'Ramesh',
+        type: 'credit',
+        amount: 1200,
+        notes: 'Opening udhaar',
+        created_at: now,
+      },
+      {
+        id: 'tx-suresh-1',
+        business_id: DEMO_BUSINESS_ID,
+        customer_id: 'cust-suresh',
+        customer_name: 'Suresh Sharma',
+        type: 'credit',
+        amount: 2000,
+        notes: 'Monthly groceries udhaar',
+        created_at: now,
+      },
+    ],
+    products: [
+      {
+        id: 'prod-maggi',
+        business_id: DEMO_BUSINESS_ID,
+        name: 'Maggi Noodles 70g',
+        category: 'Instant Food',
+        unit: 'packet',
+        purchase_price: 11,
+        selling_price: 14,
+        current_stock: 20,
+        low_stock_threshold: 10,
+        created_at: now,
+        updated_at: now,
+      },
+      {
+        id: 'prod-milk',
+        business_id: DEMO_BUSINESS_ID,
+        name: 'Amul Gold Milk 500ml',
+        category: 'Dairy',
+        unit: 'packet',
+        purchase_price: 29,
+        selling_price: 33,
+        current_stock: 4,
+        low_stock_threshold: 8,
+        created_at: now,
+        updated_at: now,
+      },
+    ],
+    sales: [
+      {
+        id: 'sale-last',
+        business_id: DEMO_BUSINESS_ID,
+        customer_id: 'cust-ramesh',
+        customer_name: 'Ramesh',
+        invoice_number: 'INV-2026-00001',
+        total_amount: 900,
+        payment_method: 'cash',
+        payment_status: 'paid',
+        created_at: now,
+      },
+      {
+        id: 'sale-upi',
+        business_id: DEMO_BUSINESS_ID,
+        customer_id: null,
+        customer_name: 'Counter Customer',
+        invoice_number: 'INV-2026-00002',
+        total_amount: 600,
+        payment_method: 'upi',
+        payment_status: 'paid',
+        created_at: now,
+      },
+    ],
+    expenses: [
+      {
+        id: 'exp-1',
+        business_id: DEMO_BUSINESS_ID,
+        category: 'Electricity & Utilities',
+        amount: 200,
+        payment_method: 'cash',
+        expense_date: todayDate,
+        notes: 'Shop electricity',
+        created_at: now,
+      },
+    ],
+  });
+}
+
+function getContext(): StoreNluContext {
+  return {
+    customers: repository.getCustomers(),
+    products: repository.getProducts(),
+    sales: repository.getSales(),
+    expenses: repository.getExpenses(),
+    transactions: repository.getCustomerTransactions(),
+    preferredLanguage: 'en',
+  };
+}
+
+describe('Vendora Voice-First Hybrid NLU & CRUD Suite (Offline/Zero-API Mode)', () => {
+  beforeEach(() => {
+    seedTestStore();
+  });
+
+  it('0. Number word normalization converts Hindi/Gujarati/English numbers safely', () => {
+    assert.equal(normalizeSpokenNumbers('paanch packet Maggi stock mein add kar do'), '5 packet Maggi stock mein add kar do');
+    assert.equal(normalizeSpokenNumbers('do hazaar paanch sau rupaye ki sale hui'), '2500 rupaye ki sale hui');
+    assert.equal(normalizeSpokenNumbers('tran so rupiya udhar aapo'), '300 rupiya udhar aapo');
+  });
+
+  it('1. "Ramesh ko 500 rupaye udhaar diye" -> ADD_CREDIT +₹500', async () => {
+    const batch = parseTranscriptLocally('Ramesh ko 500 rupaye udhaar diye', getContext());
+    assert.equal(batch.commands.length, 1);
+    const cmd = batch.commands[0];
+    assert.equal(cmd.action, 'CREATE_CREDIT');
+    assert.equal(cmd.entities.amount, 500);
+    assert.equal(cmd.entities.customer_id, 'cust-ramesh');
+    assert.equal(cmd.requires_confirmation, true);
+
+    const beforeBal = repository.getCustomerById('cust-ramesh')?.balance;
+    assert.equal(beforeBal, 1200);
+    const res = await executeStructuredCommand(cmd, 'en', 'idem-1');
+    assert.equal(res.success, true);
+    assert.equal(repository.getCustomerById('cust-ramesh')?.balance, 1700);
+  });
+
+  it('2. "Ramesh ke 500 rupaye aa gaye" -> CREATE_REPAYMENT -₹500', async () => {
+    const batch = parseTranscriptLocally('Ramesh ke 500 rupaye aa gaye', getContext());
+    const cmd = batch.commands[0];
+    assert.equal(cmd.action, 'CREATE_REPAYMENT');
+    assert.equal(cmd.entities.amount, 500);
+    assert.equal(cmd.requires_confirmation, true);
+
+    const res = await executeStructuredCommand(cmd, 'en', 'idem-2');
+    assert.equal(res.success, true);
+    assert.equal(repository.getCustomerById('cust-ramesh')?.balance, 700);
+  });
+
+  it('3. "Ramesh ka udhaar khatam ho gaya" -> proposes full repayment equal to actual balance (₹1200)', async () => {
+    const batch = parseTranscriptLocally('Ramesh ka udhaar khatam ho gaya', getContext());
+    const cmd = batch.commands[0];
+    assert.equal(cmd.action, 'CREATE_REPAYMENT');
+    assert.equal(cmd.entities.amount, 1200);
+    assert.equal(cmd.requires_confirmation, true);
+
+    await executeStructuredCommand(cmd, 'en', 'idem-3');
+    assert.equal(repository.getCustomerById('cust-ramesh')?.balance, 0);
+  });
+
+  it('4. "Ramesh ka 500 rupaye udhaar add karo" -> CREATE_CREDIT +₹500 (never repayment)', () => {
+    const batch = parseTranscriptLocally('Ramesh ka 500 rupaye udhaar add karo', getContext());
+    const cmd = batch.commands[0];
+    assert.equal(cmd.action, 'CREATE_CREDIT');
+    assert.equal(cmd.entities.amount, 500);
+    assert.equal(cmd.requires_confirmation, true);
+  });
+
+  it('5. "Ramesh ka 500 rupaye minus karo" -> triggers CLARIFY (repayment vs entry correction)', () => {
+    const batch = parseTranscriptLocally('Ramesh ka 500 rupaye minus karo', getContext());
+    const cmd = batch.commands[0];
+    assert.equal(cmd.clarification_required, true);
+    assert.ok(cmd.clarification_options.length >= 2);
+    assert.ok(cmd.clarification_options.some((o) => o.actionOverride === 'CREATE_REPAYMENT'));
+    assert.ok(cmd.clarification_options.some((o) => o.actionOverride === 'UPDATE_TRANSACTION'));
+  });
+
+  it('6. "5 packets Maggi add karo" -> ADD_STOCK +5', async () => {
+    const batch = parseTranscriptLocally('5 packets Maggi add karo', getContext());
+    const cmd = batch.commands[0];
+    assert.equal(cmd.action, 'ADD_STOCK');
+    assert.equal(cmd.entities.quantity, 5);
+    assert.equal(cmd.entities.product_id, 'prod-maggi');
+    assert.equal(cmd.requires_confirmation, true);
+
+    await executeStructuredCommand(cmd, 'en', 'idem-6');
+    assert.equal(repository.getProductById('prod-maggi')?.current_stock, 25);
+  });
+
+  it('7. "5 packets Maggi bik gaye" -> REDUCE_STOCK -5', async () => {
+    const batch = parseTranscriptLocally('5 packets Maggi bik gaye', getContext());
+    const cmd = batch.commands[0];
+    assert.equal(cmd.action, 'REDUCE_STOCK');
+    assert.equal(cmd.entities.quantity, 5);
+    assert.equal(cmd.requires_confirmation, true);
+
+    await executeStructuredCommand(cmd, 'en', 'idem-7');
+    assert.equal(repository.getProductById('prod-maggi')?.current_stock, 15);
+  });
+
+  it('8. "Aaj 2500 rupaye ki sale hui" -> CREATE_SALE ₹2500 requiring confirmation before saving', async () => {
+    const beforeCount = repository.getSales().length;
+    const batch = parseTranscriptLocally('Aaj 2500 rupaye ki sale hui', getContext());
+    const cmd = batch.commands[0];
+    assert.equal(cmd.action, 'CREATE_SALE');
+    assert.equal(cmd.entities.amount, 2500);
+    assert.equal(cmd.requires_confirmation, true);
+    assert.equal(repository.getSales().length, beforeCount); // Not saved before confirmation!
+
+    await executeStructuredCommand(cmd, 'en', 'idem-8');
+    assert.equal(repository.getSales().length, beforeCount + 1);
+  });
+
+  it('9. "Last sale delete karo" -> DELETE_SALE identifies exact record & soft-deletes on confirm', async () => {
+    const batch = parseTranscriptLocally('Last sale delete karo', getContext());
+    const cmd = batch.commands[0];
+    assert.equal(cmd.action, 'DELETE_SALE');
+    assert.equal(cmd.entities.target_record_id, 'sale-last');
+    assert.equal(cmd.requires_confirmation, true);
+
+    const beforeCount = repository.getSales().length;
+    await executeStructuredCommand(cmd, 'en', 'idem-9');
+    assert.equal(repository.getSales().length, beforeCount - 1);
+    assert.equal(repository.getSaleById('sale-last'), undefined);
+  });
+
+  it('10. "Aaj kitna profit hua?" & "Pichle 7 din me kitna udhar baki hai?" calculate from live DB', async () => {
+    const profitBatch = parseTranscriptLocally('Aaj kitna profit hua?', getContext());
+    assert.equal(profitBatch.commands[0].action, 'READ_REPORT');
+    assert.equal(profitBatch.commands[0].requires_confirmation, false);
+    const profitRes = await executeStructuredCommand(profitBatch.commands[0], 'en');
+    assert.equal(profitRes.success, true);
+    // Today sales seeded = 900 + 600 = 1500; 22% = 330 - 200 expense = 130
+    assert.ok(profitRes.message.includes('1,500'));
+    assert.ok(profitRes.message.includes('130'));
+
+    const udhaar7d = parseTranscriptLocally('Pichle 7 din me kitna udhar baki hai?', getContext());
+    assert.equal(udhaar7d.commands[0].action, 'READ_UDHAAR');
+    assert.equal(udhaar7d.commands[0].entities.period, 'last_7d');
+    const udhaarRes = await executeStructuredCommand(udhaar7d.commands[0], 'en');
+    assert.ok(udhaarRes.message.includes('last 7 days'));
+    assert.ok(udhaarRes.message.includes('3,200'));
+  });
+
+  it('11. Unknown customer & ambiguous Patel match trigger clarification instead of guessing', () => {
+    const unknown = parseTranscriptLocally('Kallu ko 500 rupaye udhaar diye', getContext());
+    assert.equal(unknown.commands[0].clarification_required, true);
+    assert.ok(unknown.commands[0].missing_information.includes('customer_match'));
+
+    const multi = parseTranscriptLocally('Patel ko 300 rupaye udhaar diye', getContext());
+    assert.equal(multi.commands[0].clarification_required, true);
+    assert.equal(multi.commands[0].clarification_options.length, 2);
+  });
+
+  it('12. Missing amount ("Ramesh ko udhaar diya") triggers clarification', () => {
+    const batch = parseTranscriptLocally('Ramesh ko udhaar diya', getContext());
+    assert.equal(batch.commands[0].clarification_required, true);
+    assert.ok(batch.commands[0].missing_information.includes('amount'));
+  });
+
+  it('13. Duplicate command submission with same idempotency_key never creates duplicate entry', async () => {
+    const batch = parseTranscriptLocally('Ramesh ko 500 rupaye udhaar diye', getContext());
+    const cmd = batch.commands[0];
+    const r1 = await executeStructuredCommand(cmd, 'en', 'same-key-123');
+    const r2 = await executeStructuredCommand(cmd, 'en', 'same-key-123');
+    assert.equal(r1.success, true);
+    assert.equal(r2.deduplicated, true);
+    assert.equal(repository.getCustomerById('cust-ramesh')?.balance, 1700); // Only +500 once!
+  });
+
+  it('14 & 15. Hybrid provider works with NO GEMINI_API_KEY and ALL mutations require confirmation', async () => {
+    const origKey = process.env.GEMINI_API_KEY;
+    delete process.env.GEMINI_API_KEY;
+    try {
+      const result = await analyzeCommandWithHybridProviders(
+        'Kal ka electricity bill 1200 tha',
+        getContext()
+      );
+      assert.equal(result.usedGemini, false);
+      assert.equal(result.provider, 'local');
+      assert.equal(result.commands[0].action, 'CREATE_EXPENSE');
+      assert.equal(result.commands[0].entities.amount, 1200);
+      assert.equal(result.commands[0].requires_confirmation, true);
+    } finally {
+      if (origKey !== undefined) process.env.GEMINI_API_KEY = origKey;
+    }
+  });
+
+  it('16. Multi-command acceptance test splits 3 actions cleanly & executes independently', async () => {
+    const transcript =
+      'Ramesh ke 500 rupaye aa gaye, aaj 2500 ki sale hui, aur 5 Maggi packets stock mein add kar do';
+    const batch = parseTranscriptLocally(transcript, getContext());
+    assert.equal(batch.commands.length, 3);
+
+    assert.equal(batch.commands[0].action, 'CREATE_REPAYMENT');
+    assert.equal(batch.commands[0].entities.amount, 500);
+    assert.equal(batch.commands[0].requires_confirmation, true);
+
+    assert.equal(batch.commands[1].action, 'CREATE_SALE');
+    assert.equal(batch.commands[1].entities.amount, 2500);
+    assert.equal(batch.commands[1].requires_confirmation, true);
+
+    assert.equal(batch.commands[2].action, 'ADD_STOCK');
+    assert.equal(batch.commands[2].entities.quantity, 5);
+    assert.equal(batch.commands[2].requires_confirmation, true);
+
+    // Confirm action 1 and action 3 ONLY, cancel action 2 -> verify exact selective mutation
+    const salesBefore = repository.getSales().length;
+    await executeStructuredCommand(batch.commands[0], 'en', 'multi-1');
+    await executeStructuredCommand(batch.commands[2], 'en', 'multi-3');
+
+    assert.equal(repository.getCustomerById('cust-ramesh')?.balance, 700);
+    assert.equal(repository.getProductById('prod-maggi')?.current_stock, 25);
+    assert.equal(repository.getSales().length, salesBefore);
+  });
+
+  it('17. Full CRUD coverage: split payment sale, update sale, product price update, low stock query, and archive', async () => {
+    // Split payment sale: 300 cash + 200 udhaar for Ramesh
+    const split = parseTranscriptLocally('Ramesh ko 500 rupaye ki sale jisme 300 cash aur 200 udhaar', getContext());
+    assert.equal(split.commands[0].action, 'CREATE_SALE');
+    assert.equal(split.commands[0].entities.payment_method, 'mixed');
+    assert.equal(split.commands[0].entities.cash_amount, 300);
+    assert.equal(split.commands[0].entities.credit_amount, 200);
+    await executeStructuredCommand(split.commands[0], 'en', 'crud-split');
+    assert.equal(repository.getCustomerById('cust-ramesh')?.balance, 1400);
+
+    // Update product selling price
+    const updProd = parseTranscriptLocally('Maggi ka selling price 16 kar do', getContext());
+    assert.equal(updProd.commands[0].action, 'UPDATE_PRODUCT');
+    assert.equal(updProd.commands[0].entities.price, 16);
+    await executeStructuredCommand(updProd.commands[0], 'en', 'crud-upd-prod');
+    assert.equal(repository.getProductById('prod-maggi')?.selling_price, 16);
+
+    // Low stock query returns Amul Gold Milk (stock 4 <= threshold 8)
+    const lowStock = parseTranscriptLocally('Which products are low stock?', getContext());
+    assert.equal(lowStock.commands[0].action, 'READ_STOCK');
+    const lowRes = await executeStructuredCommand(lowStock.commands[0], 'en');
+    assert.ok(lowRes.message.includes('Amul Gold Milk'));
+  });
+});

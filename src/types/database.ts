@@ -33,6 +33,7 @@ export interface Customer {
   notes?: string;
   created_at: string;
   updated_at: string;
+  archived?: boolean;
   // Computed / aggregated
   total_credit?: number;
   total_paid?: number;
@@ -54,6 +55,7 @@ export interface Product {
   low_stock_threshold: number;
   created_at: string;
   updated_at: string;
+  archived?: boolean;
 }
 
 export interface Sale {
@@ -65,8 +67,11 @@ export interface Sale {
   total_amount: number;
   payment_method: PaymentMethod;
   payment_status: PaymentStatus;
+  cash_amount?: number;
+  credit_amount?: number;
   notes?: string;
   created_at: string;
+  archived?: boolean;
   items?: SaleItem[];
 }
 
@@ -92,6 +97,7 @@ export interface Expense {
   expense_date: string;
   notes?: string;
   created_at: string;
+  archived?: boolean;
 }
 
 export type CustomerTransactionType = 'credit' | 'repayment' | 'adjustment';
@@ -107,6 +113,8 @@ export interface CustomerTransaction {
   payment_method?: string | null;
   notes?: string;
   created_at: string;
+  archived?: boolean;
+  reversed_transaction_id?: string;
 }
 
 export interface InventoryMovement {
@@ -175,6 +183,8 @@ export interface DailyReport {
   stock_valuation: number;
   notes?: string;
   created_at: string;
+  archived?: boolean;
+  reversed_transaction_id?: string;
 }
 
 export interface BusinessMemory {

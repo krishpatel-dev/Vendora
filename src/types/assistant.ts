@@ -67,7 +67,18 @@ export interface AssistantMessage {
   created_at: string;
 }
 
-export type VoiceActivityStatus = 'completed' | 'awaiting_confirmation' | 'cancelled' | 'error';
+export type VoiceActivityStatus = 'completed' | 'awaiting_confirmation' | 'cancelled' | 'error' | 'clarification';
+
+export type {
+  ModuleName,
+  ActionType,
+  DetectedLanguage,
+  PaymentMethodEntity,
+  CommandMatchOption,
+  ExtractedCommandEntities,
+  StructuredCommand,
+  ParsedCommandBatch,
+} from '@/lib/assistant/commandSchema';
 
 export interface VoiceActivityItem {
   id: string;

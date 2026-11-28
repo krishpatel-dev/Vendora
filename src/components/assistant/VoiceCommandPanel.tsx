@@ -11,12 +11,18 @@ import {
   AlertTriangle,
   ShieldCheck,
   ExternalLink,
-  RotateCcw
+  RotateCcw,
+  Pencil,
+  X,
+  HelpCircle,
+  CheckCheck,
+  Cpu,
+  Sparkles,
 } from 'lucide-react';
 import { useApp } from '@/lib/context/AppContext';
-import { useVoiceAssistant, VoiceState } from '@/lib/assistant/useVoiceAssistant';
+import { CommandCardItem, useVoiceAssistant, VoiceState } from '@/lib/assistant/useVoiceAssistant';
 import { Button, Badge, inputClass, selectClass } from '@/components/ui/Primitives';
-import { IntentType } from '@/types/assistant';
+import { ActionType, CommandMatchOption, PaymentMethodEntity } from '@/lib/assistant/commandSchema';
 
 interface VoiceCommandPanelProps {
   variant?: 'hero' | 'modal' | 'page';
@@ -29,44 +35,56 @@ const STATE_LABELS: Record<VoiceState, string> = {
   listening: 'Listening...',
   processing_speech: 'Processing speech...',
   understanding: 'Understanding command...',
-  awaiting_confirmation: 'Awaiting transaction confirmation',
-  completed: 'Command completed',
-  error: 'Needs attention'
+  awaiting_confirmation: 'Awaiting confirmation',
+  completed: 'Completed',
+  error: 'Needs attention',
 };
 
-const INTENT_DISPLAY: Record<IntentType, string> = {
-  ADD_SALE: 'Record Sale Bill',
-  ADD_CREDIT: 'Add Customer Udhaar',
-  RECORD_REPAYMENT: 'Record Udhaar Payment',
-  ADD_EXPENSE: 'Record Business Expense',
-  UPDATE_INVENTORY: 'Update Stock Quantity',
-  ADD_PRODUCT: 'Add New Product',
-  ADD_CUSTOMER: 'Add New Customer',
-  CHECK_SALES: 'Check Today’s Sales',
-  CHECK_EXPENSES: 'Check Today’s Expenses',
-  CHECK_UDHAAR: 'Check Pending Udhaar',
-  CHECK_STOCK: 'Check Stock Levels',
-  GET_BUSINESS_INSIGHT: 'Business Profit Insight',
-  GENERATE_REPORT: 'Daily Closing Summary',
-  SEND_PAYMENT_REMINDER: 'WhatsApp Payment Reminder',
-  UNKNOWN: 'Unrecognized Request'
+const ACTION_DISPLAY: Record<ActionType, string> = {
+  CREATE_SALE: 'Record Sale',
+  READ_SALES: 'Sales Lookup',
+  UPDATE_SALE: 'Update Sale',
+  DELETE_SALE: 'Delete Sale',
+  CREATE_CUSTOMER: 'New Customer',
+  CREATE_CREDIT: 'Add Udhaar',
+  CREATE_REPAYMENT: 'Udhaar Repayment',
+  READ_UDHAAR: 'Udhaar Summary',
+  UPDATE_CUSTOMER: 'Update Customer',
+  UPDATE_TRANSACTION: 'Correct Ledger Entry',
+  DELETE_CUSTOMER: 'Archive Customer',
+  DELETE_TRANSACTION: 'Reverse Ledger Entry',
+  CREATE_EXPENSE: 'Log Expense',
+  READ_EXPENSES: 'Expenses Summary',
+  UPDATE_EXPENSE: 'Update Expense',
+  DELETE_EXPENSE: 'Delete Expense',
+  CREATE_PRODUCT: 'Add New Product',
+  ADD_STOCK: 'Add Stock',
+  REDUCE_STOCK: 'Reduce Stock',
+  READ_STOCK: 'Inventory Check',
+  UPDATE_STOCK: 'Set Stock Level',
+  UPDATE_PRODUCT: 'Update Product',
+  ARCHIVE_PRODUCT: 'Archive Product',
+  READ_REPORT: 'Profit & Closing',
+  SEND_REMINDER: 'WhatsApp Reminder',
+  CLARIFY: 'Clarification Needed',
+  UNKNOWN: 'Unrecognized Request',
 };
 
 const EXAMPLE_COMMANDS = [
   'Aaj 2500 rupaye ki sale hui',
   'Ramesh ko 500 rupaye udhaar diye',
-  'Suresh ne 400 rupaye wapas diye',
-  '5 packets Maggi stock add karo',
-  'Aaj 200 rupaye electricity ka expense hua',
-  'Aaj kitna profit hua?'
+  'Ramesh ka udhaar khatam ho gaya',
+  'Paanch packet Maggi stock mein add kar do',
+  'Ramesh ke 500 rupaye aa gaye, aaj 2500 ki sale hui, aur 5 Maggi packets stock mein add kar do',
+  'Pichle 7 din me kitna udhar baki hai?',
 ];
 
 export function VoiceCommandPanel({
   variant = 'hero',
   autoPrompt,
-  onPromptConsumed
+  onPromptConsumed,
 }: VoiceCommandPanelProps) {
-  const { language, speakText } = useApp();
+  const { speakText } = useApp();
   const {
     voiceState,
     micAvailability,
@@ -74,20 +92,22 @@ export function VoiceCommandPanel({
     audioLevels,
     isTTSActive,
     setIsTTSActive,
-    analysisResult,
-    editableEntities,
-    updateEditableEntity,
-    executionResult,
+    providerUsed,
+    commandItems,
     errorMessage,
     startListening,
     stopListening,
     processCommand,
-    confirmTransaction,
-    cancelConfirmation,
-    resetAssistant
+    updateItemEntity,
+    selectClarificationOption,
+    confirmItem,
+    confirmAllPending,
+    cancelItem,
+    resetAssistant,
   } = useVoiceAssistant();
 
   const [manualText, setManualText] = useState('');
+  const [editingIds, setEditingIds] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (autoPrompt) {
@@ -100,121 +120,110 @@ export function VoiceCommandPanel({
   const handleSubmitText = (e: React.FormEvent) => {
     e.preventDefault();
     if (!manualText.trim()) return;
-    const cmd = manualText.trim();
+    processCommand(manualText);
     setManualText('');
-    processCommand(cmd);
+  };
+
+  const handleMicToggle = () => {
+    if (voiceState === 'listening') stopListening();
+    else startListening();
+  };
+
+  const toggleEdit = (id: string) => {
+    setEditingIds((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
   const isListening = voiceState === 'listening';
   const isBusy = voiceState === 'processing_speech' || voiceState === 'understanding';
   const isHero = variant === 'hero';
+  const pendingCount = commandItems.filter((i) => i.status === 'pending_confirmation').length;
 
   return (
-    <div
-      className={`bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-xl ${
-        variant === 'modal' ? 'border-0 rounded-none' : 'shadow-xs'
+    <section
+      aria-label="Voice Command Center"
+      className={`rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] ${
+        variant === 'modal' ? 'p-5 sm:p-6 border-0' : isHero ? 'p-5 sm:p-7' : 'p-5 sm:p-6'
       }`}
     >
-      {/* Top Bar: Heading (Hero) + Availability + Audio Toggle */}
-      <div
-        className={`px-5 py-4 border-b border-[var(--border-subtle)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-          isHero ? 'bg-[var(--brand-soft)]/45' : 'bg-[var(--bg-subtle)]/40'
-        }`}
-      >
+      {/* Top Status Strip */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
         <div>
-          {isHero ? (
-            <>
-              <h2 className="text-lg sm:text-xl font-semibold text-[var(--text-primary)] tracking-tight">
-                Your business, just a conversation away.
-              </h2>
-              <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-0.5">
-                Speak naturally in Hindi, Gujarati, Hinglish or English.
-              </p>
-            </>
-          ) : (
-            <>
-              <h3 className="text-sm font-semibold text-[var(--text-primary)]">
-                Voice Command Center
-              </h3>
-              <p className="text-xs text-[var(--text-secondary)]">
-                Speak naturally in Hindi, Gujarati, Hinglish or English.
-              </p>
-            </>
-          )}
+          <h2
+            className={`${
+              isHero ? 'text-xl sm:text-2xl' : 'text-lg sm:text-xl'
+            } font-semibold tracking-tight text-[var(--text-primary)]`}
+          >
+            Your business, just a conversation away.
+          </h2>
+          <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-0.5">
+            Speak naturally in Hindi, Gujarati, Hinglish or English — including multi-action sentences.
+          </p>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap shrink-0">
-          {/* Clear Microphone & Assistant Availability Status */}
-          <Badge
-            tone={
+        <div className="flex items-center gap-2 self-start sm:self-center flex-wrap">
+          <Badge tone="neutral">
+            {providerUsed === 'gemini' ? (
+              <Sparkles className="w-3 h-3 text-[var(--accent)]" />
+            ) : (
+              <Cpu className="w-3 h-3 text-[var(--accent)]" />
+            )}
+            <span>{providerUsed === 'gemini' ? 'Gemini AI' : 'Hybrid Local NLU'}</span>
+          </Badge>
+
+          <span
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium border ${
               micAvailability === 'denied' || micAvailability === 'unsupported'
-                ? 'warning'
-                : 'success'
-            }
+                ? 'bg-[var(--danger-soft)] text-[var(--danger)] border-[var(--danger)]/20'
+                : 'bg-[var(--accent-soft)] text-[var(--accent-strong)] border-[var(--accent)]/20'
+            }`}
           >
             <span
               className={`w-1.5 h-1.5 rounded-full ${
-                isListening
-                  ? 'bg-[var(--error-text)] animate-ping'
-                  : micAvailability === 'ready'
-                  ? 'bg-[var(--ok-text)]'
-                  : 'bg-[var(--warn-text)]'
+                micAvailability === 'denied' || micAvailability === 'unsupported'
+                  ? 'bg-[var(--danger)]'
+                  : 'bg-[var(--accent)]'
               }`}
             />
-            <span>
-              {micAvailability === 'ready'
-                ? 'Mic & Assistant Ready'
-                : micAvailability === 'denied'
-                ? 'Mic Blocked — Type Below'
-                : micAvailability === 'unsupported'
-                ? 'Voice Typing Mode'
-                : 'Checking Mic...'}
-            </span>
-          </Badge>
+            {micAvailability === 'denied'
+              ? 'Mic Blocked'
+              : micAvailability === 'unsupported'
+              ? 'Text Fallback Ready'
+              : 'Mic Ready'}
+          </span>
 
           <button
             type="button"
             onClick={() => setIsTTSActive(!isTTSActive)}
-            className={`h-7 px-2.5 rounded-md border text-[11px] font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-              isTTSActive
-                ? 'bg-[var(--bg-surface)] border-[var(--border-strong)] text-[var(--text-primary)]'
-                : 'bg-[var(--bg-subtle)] border-[var(--border-subtle)] text-[var(--text-muted)]'
-            }`}
-            title={isTTSActive ? 'Voice replies on' : 'Voice replies muted'}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
+            title={isTTSActive ? 'Mute voice replies' : 'Enable voice replies'}
           >
-            {isTTSActive ? (
-              <Volume2 className="w-3.5 h-3.5 text-[var(--brand-primary)]" />
-            ) : (
-              <VolumeX className="w-3.5 h-3.5" />
-            )}
-            <span>{isTTSActive ? 'Voice On' : 'Muted'}</span>
+            {isTTSActive ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
+            <span className="hidden sm:inline">{isTTSActive ? 'Voice On' : 'Muted'}</span>
           </button>
         </div>
       </div>
 
-      {/* Core Voice Interaction Stage */}
-      <div className={`${isHero ? 'p-5 sm:p-6' : 'p-4 sm:p-5'} space-y-5`}>
-        {/* Mic Trigger + Live Audio Waveform + State Readout */}
-        <div
-          className={`rounded-xl border p-4 sm:p-5 transition-colors ${
-            isListening
-              ? 'bg-[var(--brand-soft)]/50 border-[var(--brand-border)]'
-              : 'bg-[var(--bg-subtle)]/40 border-[var(--border-subtle)]'
-          }`}
-        >
-          <div className="flex flex-col md:flex-row items-center gap-5">
-            {/* Large Prominent Microphone Control */}
-            <div className="flex flex-col items-center shrink-0">
+      {/* Interactive Mic + Real-Time Waveform + Input */}
+      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]/70 p-4 sm:p-5">
+        <div className="flex flex-col md:flex-row items-center gap-5">
+          {/* Mic Button */}
+          <div className="flex flex-col items-center shrink-0">
+            <div className="relative flex items-center justify-center">
+              {isListening && (
+                <span className="absolute inset-0 -m-2 rounded-full border-2 border-[var(--accent)]/40 animate-ping" />
+              )}
               <button
                 type="button"
-                onClick={isListening ? stopListening : startListening}
+                onClick={handleMicToggle}
                 disabled={isBusy}
-                className={`relative w-16 h-16 sm:w-20 sm:h-20 rounded-full flex items-center justify-center shadow-md transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] focus-visible:ring-offset-2 disabled:opacity-60 ${
-                  isListening
-                    ? 'bg-[var(--error-text)] text-white ring-4 ring-[var(--error-bg)] scale-105'
-                    : 'bg-[var(--brand-primary)] hover:bg-[var(--brand-hover)] text-white hover:scale-[1.03] active:scale-[0.98]'
-                }`}
                 aria-label={isListening ? 'Stop listening' : 'Tap to speak'}
+                className={`relative w-16 h-16 sm:w-20 sm:h-20 rounded-full flex items-center justify-center transition-all cursor-pointer shadow-sm focus:outline-none focus:ring-4 focus:ring-[var(--accent)]/25 ${
+                  isListening
+                    ? 'bg-[var(--danger)] text-white scale-105'
+                    : isBusy
+                    ? 'bg-[var(--bg-subtle)] text-[var(--text-muted)] cursor-wait'
+                    : 'bg-[var(--accent)] hover:bg-[var(--accent-strong)] text-white'
+                }`}
               >
                 {isListening ? (
                   <MicOff className="w-7 h-7 sm:w-8 sm:h-8" />
@@ -222,337 +231,439 @@ export function VoiceCommandPanel({
                   <Mic className="w-7 h-7 sm:w-8 sm:h-8" />
                 )}
               </button>
-              <span className="mt-2 text-xs font-semibold text-[var(--text-primary)]">
-                {isListening ? 'Tap to stop' : 'Tap to speak'}
-              </span>
             </div>
+            <span className="mt-2 text-xs font-semibold text-[var(--text-primary)]">
+              {isListening ? 'Listening — tap to stop' : isBusy ? 'Processing...' : 'Tap to speak'}
+            </span>
+          </div>
 
-            {/* Waveform Visualizer + Real-Time State & Live Transcript */}
-            <div className="flex-1 w-full min-w-0 space-y-3">
-              {/* Status Line + Live Waveform Bars */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
-                  <span
-                    className={`w-2 h-2 rounded-full shrink-0 ${
-                      isListening
-                        ? 'bg-[var(--error-text)] animate-pulse'
-                        : isBusy
-                        ? 'bg-[var(--warn-text)] animate-pulse'
-                        : voiceState === 'completed'
-                        ? 'bg-[var(--ok-text)]'
-                        : voiceState === 'error'
-                        ? 'bg-[var(--error-text)]'
-                        : 'bg-[var(--brand-primary)]'
-                    }`}
-                  />
-                  <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-                    {STATE_LABELS[voiceState]}
-                  </span>
-                  {analysisResult && analysisResult.intent !== 'UNKNOWN' && (
-                    <Badge tone="neutral">{INTENT_DISPLAY[analysisResult.intent]}</Badge>
-                  )}
-                </div>
-
-                {/* Real-Time Animated Audio Waveform */}
-                <div
-                  className="flex items-center justify-center sm:justify-end gap-1 h-9 px-2"
-                  aria-hidden="true"
-                >
-                  {audioLevels.map((lvl, idx) => (
-                    <span
-                      key={idx}
-                      className={`w-1 rounded-full transition-all duration-75 ${
-                        isListening
-                          ? 'bg-[var(--brand-primary)]'
-                          : isBusy
-                          ? 'bg-[var(--warn-text)]/70 animate-pulse'
-                          : 'bg-[var(--border-strong)]'
-                      }`}
-                      style={{
-                        height: `${Math.round(Math.max(4, lvl * 34))}px`
-                      }}
-                    />
-                  ))}
-                </div>
-              </div>
-
-              {/* Live Speech Transcription & Interpretation Box */}
-              <div className="min-h-[44px] rounded-lg bg-[var(--bg-surface)] border border-[var(--border-subtle)] px-3.5 py-2.5 flex items-center justify-between gap-3">
-                {transcript ? (
-                  <p className="text-sm text-[var(--text-primary)] font-medium">
-                    &ldquo;{transcript}&rdquo;
-                  </p>
-                ) : (
-                  <p className="text-xs text-[var(--text-muted)]">
-                    Your spoken command and interpreted action will appear here in real time.
-                  </p>
-                )}
-
-                {transcript && isListening && (
-                  <Button size="sm" onClick={stopListening} className="shrink-0">
-                    Done
-                  </Button>
-                )}
-              </div>
-
-              {/* Direct Text Input (Supports Desktop / No-Mic / Quiet Counter Use) */}
-              <form onSubmit={handleSubmitText} className="flex items-center gap-2">
-                <input
-                  type="text"
-                  value={manualText}
-                  onChange={e => setManualText(e.target.value)}
-                  placeholder="Or type command directly (e.g. Aaj 2500 rupaye ki sale hui)..."
-                  className={inputClass}
-                  aria-label="Type a voice or business command"
+          {/* State Indicator, Live Waveform & Text Bar */}
+          <div className="flex-1 w-full min-w-0 space-y-3">
+            <div className="flex items-center justify-between gap-3 flex-wrap">
+              <div className="flex items-center gap-2">
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    isListening
+                      ? 'bg-[var(--danger)] animate-pulse'
+                      : voiceState === 'awaiting_confirmation'
+                      ? 'bg-[var(--warning)]'
+                      : voiceState === 'completed'
+                      ? 'bg-[var(--accent)]'
+                      : voiceState === 'error'
+                      ? 'bg-[var(--danger)]'
+                      : 'bg-[var(--text-muted)]'
+                  }`}
                 />
-                <Button
-                  type="submit"
-                  disabled={!manualText.trim() || isBusy}
-                  aria-label="Run command"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Run</span>
-                </Button>
-              </form>
+                <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                  {STATE_LABELS[voiceState]}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-[3px] h-7 px-2" aria-hidden="true">
+                {audioLevels.map((lvl, idx) => (
+                  <span
+                    key={idx}
+                    className={`w-[3px] rounded-full transition-all duration-100 ${
+                      isListening
+                        ? 'bg-[var(--accent)]'
+                        : isBusy
+                        ? 'bg-[var(--warning)]'
+                        : 'bg-[var(--border-strong)]'
+                    }`}
+                    style={{ height: `${Math.round(lvl * 26)}px` }}
+                  />
+                ))}
+              </div>
             </div>
+
+            {transcript && (
+              <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5">
+                <p className="text-sm font-medium text-[var(--text-primary)] leading-snug">
+                  &ldquo;{transcript}&rdquo;
+                </p>
+              </div>
+            )}
+
+            <form onSubmit={handleSubmitText} className="flex items-center gap-2">
+              <input
+                type="text"
+                value={manualText}
+                onChange={(e) => setManualText(e.target.value)}
+                placeholder="Type or speak (e.g. Ramesh ke 500 aa gaye, aaj 2500 ki sale hui...)"
+                className={inputClass}
+              />
+              <Button
+                type="submit"
+                variant="primary"
+                size="md"
+                disabled={!manualText.trim() || isBusy}
+                className="shrink-0"
+              >
+                <Send className="w-3.5 h-3.5" />
+                <span>Run</span>
+              </Button>
+            </form>
           </div>
         </div>
 
-        {/* First-Class Editable Transaction Confirmation Card */}
-        {voiceState === 'awaiting_confirmation' && analysisResult && (
-          <div className="rounded-xl border border-[var(--warn-border)] bg-[var(--warn-bg)] p-4 sm:p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2">
-              <div className="flex items-start gap-2.5">
-                <ShieldCheck className="w-5 h-5 text-[var(--warn-text)] shrink-0 mt-0.5" />
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-[var(--warn-text)]">
-                      Confirm Before Saving
-                    </span>
-                    <Badge tone="warning">{INTENT_DISPLAY[analysisResult.intent]}</Badge>
-                  </div>
-                  <p className="text-sm font-medium text-[var(--text-primary)] mt-1">
-                    {analysisResult.confirmation_prompt[language] ||
-                      analysisResult.confirmation_prompt.en}
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Editable Transaction Details */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 bg-[var(--bg-surface)] p-3.5 rounded-lg border border-[var(--border-subtle)]">
-              {(editableEntities.customer_name !== undefined ||
-                analysisResult.intent === 'ADD_CREDIT' ||
-                analysisResult.intent === 'RECORD_REPAYMENT' ||
-                analysisResult.intent === 'SEND_PAYMENT_REMINDER') && (
-                <div>
-                  <label className="text-[11px] font-medium text-[var(--text-secondary)] block mb-1">
-                    Customer Name
-                  </label>
-                  <input
-                    type="text"
-                    value={editableEntities.customer_name || ''}
-                    onChange={e => updateEditableEntity('customer_name', e.target.value)}
-                    className={`${inputClass} h-8 text-xs`}
-                  />
-                </div>
-              )}
-
-              {(editableEntities.product_name !== undefined ||
-                analysisResult.intent === 'UPDATE_INVENTORY') && (
-                <div>
-                  <label className="text-[11px] font-medium text-[var(--text-secondary)] block mb-1">
-                    Product
-                  </label>
-                  <input
-                    type="text"
-                    value={editableEntities.product_name || ''}
-                    onChange={e => updateEditableEntity('product_name', e.target.value)}
-                    className={`${inputClass} h-8 text-xs`}
-                  />
-                </div>
-              )}
-
-              {(editableEntities.amount !== undefined ||
-                analysisResult.intent === 'ADD_SALE' ||
-                analysisResult.intent === 'ADD_EXPENSE' ||
-                analysisResult.intent === 'ADD_CREDIT' ||
-                analysisResult.intent === 'RECORD_REPAYMENT') && (
-                <div>
-                  <label className="text-[11px] font-medium text-[var(--text-secondary)] block mb-1">
-                    Amount (₹)
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={editableEntities.amount ?? ''}
-                    onChange={e =>
-                      updateEditableEntity('amount', Math.max(0, Number(e.target.value) || 0))
-                    }
-                    className={`${inputClass} h-8 text-xs font-semibold tabular-nums`}
-                  />
-                </div>
-              )}
-
-              {(editableEntities.quantity !== undefined ||
-                analysisResult.intent === 'UPDATE_INVENTORY') && (
-                <div>
-                  <label className="text-[11px] font-medium text-[var(--text-secondary)] block mb-1">
-                    Quantity
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={editableEntities.quantity ?? ''}
-                    onChange={e =>
-                      updateEditableEntity('quantity', Math.max(1, Number(e.target.value) || 1))
-                    }
-                    className={`${inputClass} h-8 text-xs tabular-nums`}
-                  />
-                </div>
-              )}
-
-              {analysisResult.intent === 'ADD_EXPENSE' && (
-                <div>
-                  <label className="text-[11px] font-medium text-[var(--text-secondary)] block mb-1">
-                    Category
-                  </label>
-                  <select
-                    value={editableEntities.category || 'Shop Maintenance'}
-                    onChange={e => updateEditableEntity('category', e.target.value)}
-                    className={`${selectClass} h-8 text-xs w-full`}
-                  >
-                    <option value="Electricity & Utilities">Electricity & Utilities</option>
-                    <option value="Transport & Logistics">Transport & Logistics</option>
-                    <option value="Staff & Salary">Staff & Salary</option>
-                    <option value="Shop Maintenance">Shop Maintenance</option>
-                    <option value="Packaging & Bags">Packaging & Bags</option>
-                    <option value="Tea & Refreshments">Tea & Refreshments</option>
-                  </select>
-                </div>
-              )}
-
-              {(analysisResult.intent === 'ADD_SALE' ||
-                analysisResult.intent === 'RECORD_REPAYMENT') && (
-                <div>
-                  <label className="text-[11px] font-medium text-[var(--text-secondary)] block mb-1">
-                    Payment Mode
-                  </label>
-                  <select
-                    value={editableEntities.payment_method || 'cash'}
-                    onChange={e =>
-                      updateEditableEntity(
-                        'payment_method',
-                        e.target.value as 'cash' | 'upi' | 'credit'
-                      )
-                    }
-                    className={`${selectClass} h-8 text-xs w-full`}
-                  >
-                    <option value="cash">Cash</option>
-                    <option value="upi">UPI / GPay</option>
-                    {analysisResult.intent === 'ADD_SALE' && <option value="credit">Udhaar</option>}
-                  </select>
-                </div>
-              )}
-
-              <div className="sm:col-span-2">
-                <label className="text-[11px] font-medium text-[var(--text-secondary)] block mb-1">
-                  Notes
-                </label>
-                <input
-                  type="text"
-                  value={editableEntities.notes || ''}
-                  onChange={e => updateEditableEntity('notes', e.target.value)}
-                  placeholder="Optional remark"
-                  className={`${inputClass} h-8 text-xs`}
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2">
-              <Button variant="secondary" size="sm" onClick={cancelConfirmation}>
-                Cancel
-              </Button>
-              <Button size="sm" onClick={confirmTransaction}>
-                <CheckCircle2 className="w-3.5 h-3.5" />
-                <span>Confirm & Save</span>
-              </Button>
-            </div>
-          </div>
-        )}
-
-        {/* Command Completed Card (Instant Answer or Confirmed Mutation) */}
-        {voiceState === 'completed' && executionResult && (
-          <div className="rounded-xl border border-[var(--ok-border)] bg-[var(--ok-bg)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-2.5">
-              <CheckCircle2 className="w-5 h-5 text-[var(--ok-text)] shrink-0 mt-0.5" />
-              <div className="text-xs sm:text-sm">
-                <p className="font-medium text-[var(--text-primary)]">{executionResult.message}</p>
-                {executionResult.whatsappUrl && (
-                  <a
-                    href={executionResult.whatsappUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 mt-1.5 text-xs font-semibold text-[var(--brand-primary)] hover:underline"
-                  >
-                    <span>Send via WhatsApp</span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
-                )}
-              </div>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              {isTTSActive && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => speakText(executionResult.message, language)}
-                >
-                  <Volume2 className="w-3.5 h-3.5" />
-                  <span>Replay</span>
+        {/* Multi-Command & Single Command Action Cards */}
+        {commandItems.length > 0 && (
+          <div className="mt-4 space-y-3">
+            {pendingCount >= 2 && (
+              <div className="flex items-center justify-between gap-3 px-3.5 py-2 rounded-lg bg-[var(--warning-soft)] border border-[var(--warning)]/25">
+                <span className="text-xs font-medium text-[var(--text-primary)]">
+                  Detected {commandItems.length} separate actions ({pendingCount} awaiting confirmation). Review each below:
+                </span>
+                <Button variant="primary" size="sm" onClick={confirmAllPending}>
+                  <CheckCheck className="w-3.5 h-3.5" />
+                  <span>Confirm All ({pendingCount})</span>
                 </Button>
-              )}
+              </div>
+            )}
+
+            {commandItems.map((item, idx) => (
+              <CommandCard
+                key={item.id}
+                item={item}
+                index={idx}
+                totalCount={commandItems.length}
+                isEditing={Boolean(editingIds[item.id])}
+                onToggleEdit={() => toggleEdit(item.id)}
+                onConfirm={() => confirmItem(item.id)}
+                onCancel={() => cancelItem(item.id)}
+                onUpdateEntity={(field, val) => updateItemEntity(item.id, field, val)}
+                onSelectClarification={(opt) => selectClarificationOption(item.id, opt)}
+                onReplaySpeech={(txt) => speakText(txt)}
+              />
+            ))}
+
+            <div className="flex justify-end">
               <Button variant="ghost" size="sm" onClick={resetAssistant}>
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span>New Command</span>
+                <span>Clear & Start New Command</span>
               </Button>
             </div>
           </div>
         )}
 
-        {/* Error / Unsupported Command State */}
-        {voiceState === 'error' && errorMessage && (
-          <div className="rounded-xl border border-[var(--error-border)] bg-[var(--error-bg)] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="flex items-start gap-2.5 text-xs">
-              <AlertTriangle className="w-4 h-4 text-[var(--error-text)] shrink-0 mt-0.5" />
-              <p className="text-[var(--text-primary)] font-medium">{errorMessage}</p>
+        {errorMessage && commandItems.length === 0 && (
+          <div className="mt-4 rounded-lg border border-[var(--danger)]/25 bg-[var(--danger-soft)] p-3.5 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 text-xs text-[var(--text-primary)]">
+              <AlertTriangle className="w-4 h-4 text-[var(--danger)] shrink-0" />
+              <span>{errorMessage}</span>
             </div>
-            <Button variant="secondary" size="sm" onClick={resetAssistant} className="shrink-0">
+            <Button variant="secondary" size="sm" onClick={resetAssistant}>
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Reset</span>
             </Button>
           </div>
         )}
+      </div>
 
-        {/* Compact Example Voice Commands */}
-        <div className="space-y-2">
-          <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)] block">
-            Try saying naturally
-          </span>
-          <div className="flex flex-wrap gap-1.5">
-            {EXAMPLE_COMMANDS.map((phrase, idx) => (
+      {/* Example Voice Phrases */}
+      <div className="mt-4">
+        <p className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)] mb-2">
+          Try saying naturally
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {EXAMPLE_COMMANDS.map((phrase) => (
+            <button
+              key={phrase}
+              type="button"
+              onClick={() => processCommand(phrase)}
+              className="text-left text-xs px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/70 hover:bg-[var(--accent-soft)] hover:border-[var(--accent)]/30 text-[var(--text-secondary)] hover:text-[var(--accent-strong)] transition-colors cursor-pointer"
+            >
+              &ldquo;{phrase}&rdquo;
+            </button>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+interface CommandCardProps {
+  item: CommandCardItem;
+  index: number;
+  totalCount: number;
+  isEditing: boolean;
+  onToggleEdit: () => void;
+  onConfirm: () => void;
+  onCancel: () => void;
+  onUpdateEntity: (
+    field: 'amount' | 'quantity' | 'price' | 'payment_method' | 'category' | 'customer_name' | 'product_name',
+    val: string | number | null
+  ) => void;
+  onSelectClarification: (opt: CommandMatchOption) => void;
+  onReplaySpeech: (text: string) => void;
+}
+
+function CommandCard({
+  item,
+  index,
+  totalCount,
+  isEditing,
+  onToggleEdit,
+  onConfirm,
+  onCancel,
+  onUpdateEntity,
+  onSelectClarification,
+  onReplaySpeech,
+}: CommandCardProps) {
+  const { command, status, preview, executionResult } = item;
+  const e = command.entities;
+
+  if (status === 'clarification') {
+    return (
+      <div className="rounded-lg border border-[var(--warning)]/35 bg-[var(--warning-soft)] p-4 space-y-3">
+        <div className="flex items-start justify-between gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <HelpCircle className="w-4 h-4 text-[var(--warning)] shrink-0" />
+            <span className="text-xs font-semibold text-[var(--text-primary)]">
+              {totalCount > 1 ? `Action #${index + 1}: ` : ''}Clarification Needed
+            </span>
+            <Badge tone="warning">{command.detected_language.toUpperCase()}</Badge>
+          </div>
+          <Button variant="ghost" size="sm" onClick={onCancel}>
+            Dismiss
+          </Button>
+        </div>
+
+        <p className="text-sm text-[var(--text-primary)] font-medium">{command.spoken_response}</p>
+
+        {command.clarification_options.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            {command.clarification_options.map((opt) => (
               <button
-                key={idx}
+                key={opt.id}
                 type="button"
-                onClick={() => processCommand(phrase)}
-                disabled={isBusy}
-                className="px-2.5 py-1.5 rounded-lg bg-[var(--bg-subtle)] hover:bg-[var(--brand-soft)] hover:text-[var(--brand-primary)] border border-[var(--border-subtle)] hover:border-[var(--brand-border)] text-xs text-[var(--text-primary)] transition-colors cursor-pointer disabled:opacity-50"
+                onClick={() => onSelectClarification(opt)}
+                className="text-left p-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]/50 transition-colors cursor-pointer"
               >
-                &ldquo;{phrase}&rdquo;
+                <div className="text-xs font-semibold text-[var(--text-primary)]">{opt.label}</div>
+                {opt.sublabel && (
+                  <div className="text-[11px] text-[var(--text-secondary)] mt-0.5">{opt.sublabel}</div>
+                )}
               </button>
             ))}
           </div>
+        )}
+
+        {/* Allow direct numeric entry if amount clarification was requested */}
+        {command.missing_information.includes('amount') && (
+          <div className="flex items-center gap-2 max-w-xs">
+            <input
+              type="number"
+              min="1"
+              placeholder="Enter amount (₹)"
+              className={inputClass}
+              onKeyDown={(ev) => {
+                if (ev.key === 'Enter') {
+                  const val = Number((ev.target as HTMLInputElement).value);
+                  if (val > 0) {
+                    onSelectClarification({
+                      id: 'manual_amount',
+                      label: `₹${val}`,
+                      entitiesPatch: { amount: val },
+                    });
+                  }
+                }
+              }}
+            />
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (status === 'confirmed' && executionResult) {
+    return (
+      <div className="rounded-lg border border-[var(--accent)]/30 bg-[var(--accent-soft)]/55 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-start gap-2.5">
+          <CheckCircle2 className="w-5 h-5 text-[var(--accent-strong)] shrink-0 mt-0.5" />
+          <div>
+            <div className="flex items-center gap-2 flex-wrap mb-0.5">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--accent-strong)]">
+                {ACTION_DISPLAY[command.action]}
+              </span>
+              <Badge tone="neutral">{command.module}</Badge>
+            </div>
+            <p className="text-sm font-medium text-[var(--text-primary)]">{executionResult.message}</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          {executionResult.whatsappUrl && (
+            <a href={executionResult.whatsappUrl} target="_blank" rel="noreferrer">
+              <Button variant="primary" size="sm">
+                <span>Open WhatsApp</span>
+                <ExternalLink className="w-3.5 h-3.5" />
+              </Button>
+            </a>
+          )}
+          <Button variant="secondary" size="sm" onClick={() => onReplaySpeech(executionResult.message)}>
+            <Volume2 className="w-3.5 h-3.5" />
+            <span>Replay</span>
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  if (status === 'cancelled') {
+    return (
+      <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)]/50 px-4 py-2.5 flex items-center justify-between text-xs text-[var(--text-muted)]">
+        <span>
+          Cancelled: <strong>{preview.title}</strong>
+        </span>
+        <Badge tone="neutral">Cancelled</Badge>
+      </div>
+    );
+  }
+
+  if (status === 'error') {
+    return (
+      <div className="rounded-lg border border-[var(--danger)]/25 bg-[var(--danger-soft)] p-3.5 flex items-start justify-between gap-3">
+        <div className="flex items-start gap-2.5">
+          <AlertTriangle className="w-4 h-4 text-[var(--danger)] shrink-0 mt-0.5" />
+          <div>
+            <p className="text-xs font-semibold text-[var(--danger)]">{ACTION_DISPLAY[command.action]}</p>
+            <p className="text-sm text-[var(--text-primary)] mt-0.5">
+              {executionResult?.message || command.spoken_response}
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Pending Confirmation Card
+  return (
+    <div className="rounded-lg border border-[var(--accent)]/30 bg-[var(--bg-surface)] p-4 space-y-3 shadow-sm">
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-2 flex-wrap">
+          <ShieldCheck className="w-4 h-4 text-[var(--accent-strong)]" />
+          <span className="text-xs font-semibold uppercase tracking-wider text-[var(--accent-strong)]">
+            {totalCount > 1 ? `Action ${index + 1}/${totalCount} • ` : ''}
+            {ACTION_DISPLAY[command.action]}
+          </span>
+          <Badge tone="neutral">{command.detected_language.toUpperCase()}</Badge>
+          {preview.impactTone === 'danger' && <Badge tone="error">Destructive / Reversal</Badge>}
+        </div>
+
+        <button
+          type="button"
+          onClick={onToggleEdit}
+          className="inline-flex items-center gap-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+        >
+          <Pencil className="w-3 h-3" />
+          <span>{isEditing ? 'Done Editing' : 'Edit'}</span>
+        </button>
+      </div>
+
+      {/* Previous vs Proposed Change Summary */}
+      <div className="rounded-lg bg-[var(--bg-subtle)]/75 border border-[var(--border-subtle)] px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div>
+          <div className="text-xs font-semibold text-[var(--text-primary)]">{preview.title}</div>
+          <div className="text-[11px] text-[var(--text-muted)] mt-0.5">&ldquo;{command.clause}&rdquo;</div>
+        </div>
+        <div className="flex items-center gap-2 text-xs tabular-nums flex-wrap">
+          {preview.before && (
+            <span className="text-[var(--text-muted)] line-through decoration-[var(--border-strong)]">
+              {preview.before}
+            </span>
+          )}
+          {preview.after && (
+            <span className="font-semibold text-[var(--accent-strong)]">→ {preview.after}</span>
+          )}
+        </div>
+      </div>
+
+      {/* Editable Fields (always visible when Edit toggled) */}
+      {isEditing && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs pt-1">
+          {(e.amount !== undefined ||
+            command.action === 'CREATE_SALE' ||
+            command.action === 'CREATE_CREDIT' ||
+            command.action === 'CREATE_REPAYMENT' ||
+            command.action === 'CREATE_EXPENSE') && (
+            <div>
+              <label className="block text-[10px] font-medium text-[var(--text-muted)] uppercase mb-1">
+                Amount (₹)
+              </label>
+              <input
+                type="number"
+                value={e.amount ?? ''}
+                onChange={(ev) => onUpdateEntity('amount', ev.target.value ? Number(ev.target.value) : null)}
+                className={inputClass}
+              />
+            </div>
+          )}
+
+          {(e.quantity !== undefined ||
+            command.action === 'ADD_STOCK' ||
+            command.action === 'REDUCE_STOCK' ||
+            command.action === 'UPDATE_STOCK') && (
+            <div>
+              <label className="block text-[10px] font-medium text-[var(--text-muted)] uppercase mb-1">
+                Quantity
+              </label>
+              <input
+                type="number"
+                value={e.quantity ?? ''}
+                onChange={(ev) => onUpdateEntity('quantity', ev.target.value ? Number(ev.target.value) : null)}
+                className={inputClass}
+              />
+            </div>
+          )}
+
+          {(command.action === 'CREATE_SALE' ||
+            command.action === 'UPDATE_SALE' ||
+            command.action === 'CREATE_EXPENSE' ||
+            command.action === 'CREATE_REPAYMENT') && (
+            <div>
+              <label className="block text-[10px] font-medium text-[var(--text-muted)] uppercase mb-1">
+                Payment Mode
+              </label>
+              <select
+                value={e.payment_method || 'cash'}
+                onChange={(ev) => onUpdateEntity('payment_method', ev.target.value as PaymentMethodEntity)}
+                className={selectClass}
+              >
+                <option value="cash">Cash</option>
+                <option value="upi">UPI</option>
+                <option value="credit">Udhaar Credit</option>
+                <option value="mixed">Split / Mixed</option>
+              </select>
+            </div>
+          )}
+
+          {e.category !== undefined && (
+            <div>
+              <label className="block text-[10px] font-medium text-[var(--text-muted)] uppercase mb-1">
+                Category
+              </label>
+              <input
+                type="text"
+                value={e.category || ''}
+                onChange={(ev) => onUpdateEntity('category', ev.target.value)}
+                className={inputClass}
+              />
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
+        <p className="text-xs text-[var(--text-secondary)]">{command.spoken_response}</p>
+        <div className="flex items-center gap-2 shrink-0">
+          <Button variant={preview.impactTone === 'danger' ? 'destructive' : 'primary'} size="sm" onClick={onConfirm}>
+            <CheckCircle2 className="w-3.5 h-3.5" />
+            <span>Confirm</span>
+          </Button>
+          <Button variant="secondary" size="sm" onClick={onCancel}>
+            <X className="w-3.5 h-3.5" />
+            <span>Cancel</span>
+          </Button>
         </div>
       </div>
     </div>

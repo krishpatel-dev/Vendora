@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "test": "tsc -p tsconfig.test.json && node --require ./tests/register-alias.cjs --test .tmp-test/tests/voice-assistant.test.js"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",

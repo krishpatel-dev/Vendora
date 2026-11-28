@@ -64,11 +64,13 @@ export class SyncEngine {
   public async queueOperation(
     businessId: string,
     operationType: string,
-    payload: Record<string, any>
+    payload: Record<string, unknown>,
+    customIdempotencyKey?: string
   ): Promise<PendingOperation> {
-    const idempotencyKey = `op_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+    const idempotencyKey =
+      customIdempotencyKey || `op_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
     const pendingOp: PendingOperation = {
-      id: crypto.randomUUID ? crypto.randomUUID() : `local_${Date.now()}`,
+      id: typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : `local_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       business_id: businessId,
       idempotency_key: idempotencyKey,
       operation_type: operationType,
@@ -78,6 +80,14 @@ export class SyncEngine {
     };
 
     if (typeof window !== 'undefined' && offlineDb.pending_operations) {
+      const existing = await offlineDb.pending_operations
+        .where('idempotency_key')
+        .equals(idempotencyKey)
+        .first()
+        .catch(() => null);
+      if (existing) {
+        return existing;
+      }
       await offlineDb.pending_operations.add(pendingOp);
       await this.notify();
     }
@@ -127,10 +137,11 @@ export class SyncEngine {
             });
             failed++;
           }
-        } catch (err: any) {
+        } catch (err: unknown) {
+          const message = err instanceof Error ? err.message : 'Network error during sync';
           await offlineDb.pending_operations.update(op.id, {
             status: 'failed',
-            error_message: err.message || 'Network error during sync'
+            error_message: message
           });
           failed++;
         }
