@@ -12,13 +12,13 @@ export function WallpaperBackground() {
       className="fixed inset-0 pointer-events-none z-0 overflow-hidden"
       aria-hidden="true"
     >
-      {/* Light Theme Abstract 3D Layered Wallpaper (High-Contrast White, Grey & Charcoal/Black Ribbon Mixture) */}
+      {/* Light Theme: Soft Misty Atmosphere (Light Base with Organic Charcoal & Black Fog Clouds) */}
       <div
         className={`absolute inset-0 transition-opacity duration-500 ease-in-out ${
           isDark ? 'opacity-0' : 'opacity-100'
         }`}
         style={{
-          background: 'linear-gradient(135deg, #F8FAFC 0%, #E2E8F0 50%, #CBD5E1 100%)'
+          backgroundColor: '#F5F7FA'
         }}
       >
         <svg
@@ -29,97 +29,87 @@ export function WallpaperBackground() {
           preserveAspectRatio="xMidYMid slice"
         >
           <defs>
-            {/* Dark graphite & slate ribbon gradient for bold contrast */}
-            <linearGradient id="lightDarkRibbon1" x1="15%" y1="0%" x2="85%" y2="100%">
-              <stop offset="0%" stopColor="#1E293B" stopOpacity="0.82" />
-              <stop offset="35%" stopColor="#334155" stopOpacity="0.75" />
-              <stop offset="70%" stopColor="#64748B" stopOpacity="0.65" />
-              <stop offset="100%" stopColor="#94A3B8" stopOpacity="0.45" />
+            {/* Soft Fog Gradients - Light Theme (Dark Clouds) */}
+            <radialGradient id="lightFogTopRight" cx="75%" cy="20%" r="65%">
+              <stop offset="0%" stopColor="#0F172A" stopOpacity="0.45" />
+              <stop offset="35%" stopColor="#334155" stopOpacity="0.32" />
+              <stop offset="70%" stopColor="#64748B" stopOpacity="0.18" />
+              <stop offset="100%" stopColor="#F5F7FA" stopOpacity="0.0" />
+            </radialGradient>
+
+            <radialGradient id="lightFogSidebar" cx="20%" cy="50%" r="55%">
+              <stop offset="0%" stopColor="#1E293B" stopOpacity="0.40" />
+              <stop offset="40%" stopColor="#475569" stopOpacity="0.25" />
+              <stop offset="75%" stopColor="#94A3B8" stopOpacity="0.12" />
+              <stop offset="100%" stopColor="#F5F7FA" stopOpacity="0.0" />
+            </radialGradient>
+
+            <radialGradient id="lightFogBottom" cx="50%" cy="85%" r="60%">
+              <stop offset="0%" stopColor="#0B0F17" stopOpacity="0.38" />
+              <stop offset="45%" stopColor="#334155" stopOpacity="0.22" />
+              <stop offset="80%" stopColor="#64748B" stopOpacity="0.08" />
+              <stop offset="100%" stopColor="#F5F7FA" stopOpacity="0.0" />
+            </radialGradient>
+
+            <linearGradient id="lightMistDiagonal" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#0F172A" stopOpacity="0.30" />
+              <stop offset="30%" stopColor="#334155" stopOpacity="0.20" />
+              <stop offset="60%" stopColor="#64748B" stopOpacity="0.10" />
+              <stop offset="100%" stopColor="#F5F7FA" stopOpacity="0.0" />
             </linearGradient>
 
-            {/* Midtone silver-grey ribbon gradient */}
-            <linearGradient id="lightGreyRibbon2" x1="90%" y1="10%" x2="10%" y2="90%">
-              <stop offset="0%" stopColor="#0F172A" stopOpacity="0.65" />
-              <stop offset="40%" stopColor="#475569" stopOpacity="0.55" />
-              <stop offset="80%" stopColor="#94A3B8" stopOpacity="0.45" />
-              <stop offset="100%" stopColor="#E2E8F0" stopOpacity="0.30" />
-            </linearGradient>
+            <radialGradient id="lightGlowWhite" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.75" />
+              <stop offset="60%" stopColor="#FFFFFF" stopOpacity="0.30" />
+              <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.0" />
+            </radialGradient>
 
-            {/* Crisp white/silver folding ribbon */}
-            <linearGradient id="lightWhiteRibbon3" x1="30%" y1="0%" x2="70%" y2="100%">
-              <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.95" />
-              <stop offset="50%" stopColor="#E2E8F0" stopOpacity="0.85" />
-              <stop offset="100%" stopColor="#CBD5E1" stopOpacity="0.60" />
-            </linearGradient>
-
-            <linearGradient id="lightSpecularLine" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.95" />
-              <stop offset="35%" stopColor="#F1F5F9" stopOpacity="0.65" />
-              <stop offset="75%" stopColor="#94A3B8" stopOpacity="0.25" />
-              <stop offset="100%" stopColor="#1E293B" stopOpacity="0.0" />
-            </linearGradient>
-
-            <filter id="lightDeepShadow" x="-20%" y="-20%" width="140%" height="140%">
-              <feDropShadow dx="-12" dy="20" stdDeviation="30" floodColor="#0F172A" floodOpacity="0.28" />
+            {/* Deep Fog Dispersion Blur Filters */}
+            <filter id="lightHeavyFog" x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="95" />
             </filter>
-
-            <filter id="lightAmbientGlow" x="-20%" y="-20%" width="140%" height="140%">
-              <feGaussianBlur stdDeviation="80" />
+            <filter id="lightMidFog" x="-30%" y="-30%" width="160%" height="160%">
+              <feGaussianBlur stdDeviation="65" />
             </filter>
           </defs>
 
-          {/* Ambient luminous glow centers */}
-          <circle cx="1650" cy="200" r="450" fill="#FFFFFF" opacity="0.75" filter="url(#lightAmbientGlow)" />
-          <circle cx="200" cy="550" r="400" fill="#64748B" opacity="0.22" filter="url(#lightAmbientGlow)" />
-          <circle cx="900" cy="950" r="500" fill="#0F172A" opacity="0.18" filter="url(#lightAmbientGlow)" />
+          {/* Luminous bright white fog pockets */}
+          <circle cx="1600" cy="180" r="420" fill="url(#lightGlowWhite)" filter="url(#lightHeavyFog)" />
+          <circle cx="950" cy="450" r="380" fill="url(#lightGlowWhite)" filter="url(#lightHeavyFog)" />
 
-          {/* Bold dark charcoal/slate sweeping ribbon across center & right */}
+          {/* Organic cloudy billow across upper right */}
           <path
-            d="M550,-100 C900,120 1300,300 1680,550 C1880,680 2020,850 2150,1050 L2150,-100 Z"
-            fill="url(#lightDarkRibbon1)"
-            filter="url(#lightDeepShadow)"
+            d="M800,-150 C1100,50 1400,120 1700,320 C1950,480 2050,750 2150,950 L2150,-150 Z"
+            fill="url(#lightFogTopRight)"
+            filter="url(#lightHeavyFog)"
           />
 
-          {/* Prominent dark ribbon swooping behind the sidebar (mid-left) */}
+          {/* Billowing foggy cloud passing behind the sidebar (mid-left) */}
           <path
-            d="M-200,320 C200,380 650,480 1100,680 C1550,880 1850,1020 2150,1120 L2150,1250 L-200,1250 Z"
-            fill="url(#lightGreyRibbon2)"
-            filter="url(#lightDeepShadow)"
+            d="M-200,280 C150,340 500,420 850,620 C1200,820 1600,920 2150,980 L2150,1250 L-200,1250 Z"
+            fill="url(#lightFogSidebar)"
+            filter="url(#lightHeavyFog)"
           />
 
-          {/* Interlocking bright white & silver folding crest */}
-          <path
-            d="M-150,1100 C300,950 700,720 1150,480 C1550,260 1850,80 2150,-60 L2150,450 C1750,620 1300,820 800,1040 Z"
-            fill="url(#lightWhiteRibbon3)"
-            filter="url(#lightDeepShadow)"
-            opacity="0.9"
-          />
+          {/* Lower organic misty wave */}
+          <ellipse cx="1000" cy="980" rx="900" ry="450" fill="url(#lightFogBottom)" filter="url(#lightHeavyFog)" />
 
-          {/* Specular curved highlights along ribbon ridges */}
+          {/* Diagonal atmospheric cloud band */}
           <path
-            d="M-50,1080 C350,930 750,700 1200,460 C1600,240 1850,60 2050,-40"
-            stroke="url(#lightSpecularLine)"
-            strokeWidth="4"
-            fill="none"
-            opacity="0.9"
-          />
-          <path
-            d="M580,-80 C930,140 1330,320 1700,560 C1900,690 2020,840 2150,1020"
-            stroke="url(#lightSpecularLine)"
-            strokeWidth="3"
-            fill="none"
-            opacity="0.75"
+            d="M-100,1100 C350,900 750,650 1200,420 C1650,200 1900,50 2150,-80 L2150,300 C1700,520 1250,780 750,1050 Z"
+            fill="url(#lightMistDiagonal)"
+            filter="url(#lightMidFog)"
           />
         </svg>
       </div>
 
-      {/* Dark Theme Abstract 3D Layered Wallpaper (High-Contrast Obsidian, Smoky Slate & Radiant Silver/White Ribbons - Matching Reference Image 2) */}
+      {/* Dark Theme: Soft Misty Atmosphere (Dark Base with Organic White & Silver Fog Clouds - Exact Inverse) */}
       <div
         className={`absolute inset-0 transition-opacity duration-500 ease-in-out ${
           isDark ? 'opacity-100' : 'opacity-0'
         }`}
         style={{
-          background: 'linear-gradient(135deg, #07090C 0%, #0D1016 45%, #141820 100%)'
+          backgroundColor: '#090B0E'
         }}
       >
         <svg
@@ -130,98 +120,76 @@ export function WallpaperBackground() {
           preserveAspectRatio="xMidYMid slice"
         >
           <defs>
-            {/* Radiant silver/white illuminated ribbon gradient */}
-            <linearGradient id="darkSilverRibbon1" x1="10%" y1="0%" x2="90%" y2="100%">
-              <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.85" />
-              <stop offset="30%" stopColor="#CBD5E1" stopOpacity="0.70" />
-              <stop offset="65%" stopColor="#64748B" stopOpacity="0.55" />
-              <stop offset="100%" stopColor="#1E293B" stopOpacity="0.30" />
+            {/* Soft Fog Gradients - Dark Theme (White/Silver Clouds - Exact Equal Opposite) */}
+            <radialGradient id="darkFogTopRight" cx="75%" cy="20%" r="65%">
+              <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.45" />
+              <stop offset="35%" stopColor="#CBD5E1" stopOpacity="0.32" />
+              <stop offset="70%" stopColor="#64748B" stopOpacity="0.18" />
+              <stop offset="100%" stopColor="#090B0E" stopOpacity="0.0" />
+            </radialGradient>
+
+            <radialGradient id="darkFogSidebar" cx="20%" cy="50%" r="55%">
+              <stop offset="0%" stopColor="#E2E8F0" stopOpacity="0.40" />
+              <stop offset="40%" stopColor="#94A3B8" stopOpacity="0.25" />
+              <stop offset="75%" stopColor="#475569" stopOpacity="0.12" />
+              <stop offset="100%" stopColor="#090B0E" stopOpacity="0.0" />
+            </radialGradient>
+
+            <radialGradient id="darkFogBottom" cx="50%" cy="85%" r="60%">
+              <stop offset="0%" stopColor="#F1F5F9" stopOpacity="0.38" />
+              <stop offset="45%" stopColor="#94A3B8" stopOpacity="0.22" />
+              <stop offset="80%" stopColor="#475569" stopOpacity="0.08" />
+              <stop offset="100%" stopColor="#090B0E" stopOpacity="0.0" />
+            </radialGradient>
+
+            <linearGradient id="darkMistDiagonal" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.30" />
+              <stop offset="30%" stopColor="#CBD5E1" stopOpacity="0.20" />
+              <stop offset="60%" stopColor="#64748B" stopOpacity="0.10" />
+              <stop offset="100%" stopColor="#090B0E" stopOpacity="0.0" />
             </linearGradient>
 
-            {/* Deep charcoal & obsidian base fold */}
-            <linearGradient id="darkCharcoalRibbon2" x1="85%" y1="15%" x2="15%" y2="85%">
-              <stop offset="0%" stopColor="#334155" stopOpacity="0.80" />
-              <stop offset="45%" stopColor="#1E242E" stopOpacity="0.85" />
-              <stop offset="85%" stopColor="#0F1318" stopOpacity="0.90" />
-              <stop offset="100%" stopColor="#07090C" stopOpacity="0.95" />
-            </linearGradient>
+            <radialGradient id="darkVoidBlack" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#000000" stopOpacity="0.75" />
+              <stop offset="60%" stopColor="#000000" stopOpacity="0.30" />
+              <stop offset="100%" stopColor="#000000" stopOpacity="0.0" />
+            </radialGradient>
 
-            {/* Glowing mid-ribbon passing right behind sidebar */}
-            <linearGradient id="darkSidebarRibbon3" x1="0%" y1="50%" x2="100%" y2="50%">
-              <stop offset="0%" stopColor="#E2E8F0" stopOpacity="0.65" />
-              <stop offset="40%" stopColor="#94A3B8" stopOpacity="0.50" />
-              <stop offset="75%" stopColor="#475569" stopOpacity="0.35" />
-              <stop offset="100%" stopColor="#1E242E" stopOpacity="0.10" />
-            </linearGradient>
-
-            {/* Crisp metallic specular edge line */}
-            <linearGradient id="darkSpecularEdge" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.95" />
-              <stop offset="35%" stopColor="#E2E8F0" stopOpacity="0.70" />
-              <stop offset="70%" stopColor="#94A3B8" stopOpacity="0.35" />
-              <stop offset="100%" stopColor="#475569" stopOpacity="0.0" />
-            </linearGradient>
-
-            <filter id="darkDeepShadow" x="-20%" y="-20%" width="140%" height="140%">
-              <feDropShadow dx="-15" dy="24" stdDeviation="35" floodColor="#000000" floodOpacity="0.75" />
+            {/* Deep Fog Dispersion Blur Filters */}
+            <filter id="darkHeavyFog" x="-40%" y="-40%" width="180%" height="180%">
+              <feGaussianBlur stdDeviation="95" />
             </filter>
-
-            <filter id="darkAmbientGlow" x="-20%" y="-20%" width="140%" height="140%">
-              <feGaussianBlur stdDeviation="80" />
+            <filter id="darkMidFog" x="-30%" y="-30%" width="160%" height="160%">
+              <feGaussianBlur stdDeviation="65" />
             </filter>
           </defs>
 
-          {/* Ambient lighting glows */}
-          <circle cx="1680" cy="180" r="500" fill="#94A3B8" opacity="0.22" filter="url(#darkAmbientGlow)" />
-          <circle cx="150" cy="500" r="450" fill="#CBD5E1" opacity="0.18" filter="url(#darkAmbientGlow)" />
-          <circle cx="800" cy="900" r="400" fill="#1E293B" opacity="0.35" filter="url(#darkAmbientGlow)" />
+          {/* Deep dark void pockets for atmospheric depth */}
+          <circle cx="1600" cy="180" r="420" fill="url(#darkVoidBlack)" filter="url(#darkHeavyFog)" />
+          <circle cx="950" cy="450" r="380" fill="url(#darkVoidBlack)" filter="url(#darkHeavyFog)" />
 
-          {/* Sweeping diagonal base curve from bottom-left to top-right */}
+          {/* Organic cloudy billow across upper right (Exact same path as light theme) */}
           <path
-            d="M-200,1200 C300,1080 700,820 1150,560 C1550,340 1850,120 2150,-100 L2150,1200 Z"
-            fill="url(#darkCharcoalRibbon2)"
-            filter="url(#darkDeepShadow)"
+            d="M800,-150 C1100,50 1400,120 1700,320 C1950,480 2050,750 2150,950 L2150,-150 Z"
+            fill="url(#darkFogTopRight)"
+            filter="url(#darkHeavyFog)"
           />
 
-          {/* High-visibility radiant silver ribbon sweeping from top-right across center */}
+          {/* Billowing foggy cloud passing behind the sidebar (Exact same path as light theme) */}
           <path
-            d="M580,-140 C950,80 1350,260 1720,500 C1900,630 2020,800 2150,960 L2150,-140 Z"
-            fill="url(#darkSilverRibbon1)"
-            filter="url(#darkDeepShadow)"
+            d="M-200,280 C150,340 500,420 850,620 C1200,820 1600,920 2150,980 L2150,1250 L-200,1250 Z"
+            fill="url(#darkFogSidebar)"
+            filter="url(#darkHeavyFog)"
           />
 
-          {/* Prominent bright silver ribbon passing right behind the sidebar (mid-left) matching Image 2 */}
-          <path
-            d="M-200,360 C150,420 550,520 950,700 C1350,880 1750,980 2150,1050 L2150,1180 L-200,1180 Z"
-            fill="url(#darkSidebarRibbon3)"
-            filter="url(#darkDeepShadow)"
-          />
+          {/* Lower organic misty wave (Exact same ellipse as light theme) */}
+          <ellipse cx="1000" cy="980" rx="900" ry="450" fill="url(#darkFogBottom)" filter="url(#darkHeavyFog)" />
 
-          {/* Luminous 3D specular highlight along upper ribbon ridge */}
+          {/* Diagonal atmospheric cloud band (Exact same path as light theme) */}
           <path
-            d="M600,-120 C970,100 1370,280 1740,520 C1920,640 2030,810 2150,940"
-            stroke="url(#darkSpecularEdge)"
-            strokeWidth="3.5"
-            fill="none"
-            opacity="0.9"
-          />
-
-          {/* Luminous 3D specular highlight along central ribbon ridge */}
-          <path
-            d="M-50,820 C350,680 850,440 1350,250 C1650,150 1850,30 2050,-40"
-            stroke="url(#darkSpecularEdge)"
-            strokeWidth="3"
-            fill="none"
-            opacity="0.8"
-          />
-
-          {/* Specular crest passing through sidebar zone */}
-          <path
-            d="M-150,380 C180,440 580,540 980,720 C1360,900 1760,990 2080,1050"
-            stroke="url(#darkSpecularEdge)"
-            strokeWidth="2.5"
-            fill="none"
-            opacity="0.75"
+            d="M-100,1100 C350,900 750,650 1200,420 C1650,200 1900,50 2150,-80 L2150,300 C1700,520 1250,780 750,1050 Z"
+            fill="url(#darkMistDiagonal)"
+            filter="url(#darkMidFog)"
           />
         </svg>
       </div>
