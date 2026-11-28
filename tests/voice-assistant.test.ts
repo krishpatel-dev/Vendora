@@ -408,4 +408,28 @@ describe('Vendora Voice-First Hybrid NLU & CRUD Suite (Offline/Zero-API Mode)', 
     assert.equal(allRes.success, true);
     assert.ok(allRes.message.includes('Suresh Sharma'));
   });
+
+  it('19. Natural repayment variations ("paid me back", typo "paied", "reduced from udhar") subtract udhaar properly', async () => {
+    const phrases = [
+      'ramesh paied me 500 back from his udhar',
+      'Ramesh paid me 500 back',
+      'Ramesh gave me 500 back that means it has to be reduced from the Udhar',
+      'Ramesh returned 500 from udhaar',
+    ];
+
+    for (const phrase of phrases) {
+      seedTestStore();
+      const pendingDelete = parseTranscriptLocally("last 7 Din Ki udhari Hata Do", getContext()).commands[0];
+      const parsed = parseTranscriptLocally(phrase, {
+        ...getContext(),
+        conversation: { pendingCommand: pendingDelete },
+      });
+      assert.equal(parsed.commands[0].action, 'CREATE_REPAYMENT', `Expected CREATE_REPAYMENT for: ${phrase}`);
+      assert.equal(parsed.commands[0].entities.amount, 500);
+      assert.equal(parsed.commands[0].entities.customer_id, 'cust-ramesh');
+
+      await executeStructuredCommand(parsed.commands[0], 'en', `repay-${phrase}`);
+      assert.equal(repository.getCustomerById('cust-ramesh')?.balance, 700);
+    }
+  });
 });

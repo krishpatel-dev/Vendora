@@ -1257,9 +1257,9 @@ function parseSingleClause(clause: string, index: number, context: StoreNluConte
   // ------------------------------------------------------------------
   // 3. CUSTOMERS & UDHAAR LEDGER
   // ------------------------------------------------------------------
-  const hasUdhaarWord = /\b(udhaar|udhar|khata|credit|repayment|wapas|vaapas|aa\s*gaye|aaye|mila|mile|wapsi|chuka|khatam|poora|zero|hisaa?b|baki|baaki|pending|debtor|reminder|customer|phone)\b/.test(
+  const hasUdhaarWord = /\b(udhaar|udhar|udhaari|udhari|khata|credit|repayment|wapas|vaapas|aa\s*gaye|aaye|mila|mile|wapsi|chuka|khatam|poora|zero|hisaa?b|baki|baaki|pending|debtor|reminder|customer|phone|paid|paied|payed|returned)\b/.test(
     lower
-  );
+  ) || (/\b(gave|give|sent|return)\b/.test(lower) && /\bback\b/.test(lower));
   const hasPersonGivingCue =
     /\b(ko|ke|ka|ki|ne)\b/.test(lower) && !/\b(sale|expense|kharch|electricity|rent|salary|stock|product)\b/.test(lower);
 
@@ -1466,7 +1466,7 @@ function parseSingleClause(clause: string, index: number, context: StoreNluConte
       );
     }
 
-    if ((isDeleteCue || /\bclear\b/.test(lower)) && /\b(transaction|entry|udhaar|udhar|repayment|credit)\b/.test(lower)) {
+    if ((isDeleteCue || /\bclear\b/.test(lower)) && /\b(transaction|entry|udhaar|udhar|udhaari|udhari|repayment|credit)\b/.test(lower)) {
       if (!customerRes.matchedCustomer && (!isLastCue || period)) {
         const periodCustomers = context.customers
           .filter((c) => !c.archived && Number(c.balance || 0) > 0)
@@ -1698,20 +1698,32 @@ function parseSingleClause(clause: string, index: number, context: StoreNluConte
     }
 
     // Distinguish ADD_CREDIT vs RECORD_REPAYMENT strictly!
-    // "Ramesh ka 500 rupaye udhaar add karo" MUST be ADD_CREDIT (#4)!
-    // "Ramesh ko 500 rupaye udhaar diye" MUST be ADD_CREDIT (#1)!
-    // "Ramesh ke 500 rupaye aa gaye" MUST be CREATE_REPAYMENT (#2)!
-    const isExplicitAddCredit =
-      /\b(udhaar\s+add|udhar\s+add|credit\s+add|udhaar\s+(?:diye|diya|likho|likh|badhao|do)|khata\s+mein\s+(?:daalo|likho|add)|diya\s+udhaar)\b/.test(
+    // Never default ambiguous or repayment-phrased sentences ("paid me 1500 back", "reduced from udhar") to ADD_CREDIT.
+    const hasStrongRepaymentCue =
+      /\b(aa\s*gaye|aa\s*gaya|aaye|aaya|aavi\s*gaya|aavya|wapas|vaapas|wapsi|mila|mile|mili|malya|repayment|jama|bhar\s*diya|bhara|chukavya|received|collected|de\s*gaya|de\s*gaye)\b/.test(
         lower
       ) ||
-      (/\b(udhaar|udhar|credit)\b/.test(lower) && /\b(add|diye|diya|likho|badhao)\b/.test(lower));
-
-    const isExplicitRepayment =
-      !isExplicitAddCredit &&
-      /\b(aa\s*gaye|aa\s*gaya|aaye|aaya|wapas|vaapas|wapsi|mila|mile|mili|repayment|jama|bhar\s*diya|bhara|received|paid\s+back|collected)\b/.test(
+      /\b(paid|paied|payed|pay|gave|give|given|sent|send|return|returned|got|transferred|deposited)\b.*\b(back|me|udhaar|udhar|udhaari|udhari|dues|pending|balance)\b/.test(
         lower
-      );
+      ) ||
+      (/\bback\b/.test(lower) &&
+        /\b(paid|paied|payed|pay|gave|give|given|sent|return|returned|udhaar|udhar|udhaari|udhari|\d+)\b/.test(
+          lower
+        )) ||
+      /\b(reduce|reduced|deduct|deducted|subtract|subtracted|less|kam|ghata)\b.*\b(from|se|mein\s+se|out\s+of)\b.*\b(udhaar|udhar|udhaari|udhari|credit|balance|khata|dues)\b/.test(
+        lower
+      ) ||
+      /\b(?:udhaar|udhar|udhaari|udhari)\s+(?:mein\s+)?se\s+(?:\d+|kam|ghata|minus)\b/.test(lower);
+
+    const isExplicitAddCredit =
+      !hasStrongRepaymentCue &&
+      (/\b(udhaar\s+add|udhar\s+add|udhari\s+add|credit\s+add|udhaar\s+(?:diye|diya|likho|likh|badhao|do)|udhar\s+(?:diye|diya|likho|likh|badhao|do)|khata\s+mein\s+(?:daalo|likho|add)|diya\s+udhaar|took\s+credit|borrowed)\b/.test(
+        lower
+      ) ||
+        (/\b(udhaar|udhar|udhaari|udhari|credit)\b/.test(lower) &&
+          /\b(add|diye|diya|likho|badhao|took|borrowed|lent)\b/.test(lower)));
+
+    const isExplicitRepayment = !isExplicitAddCredit && hasStrongRepaymentCue;
 
     // Update transaction correction ("Ramesh ka last entry 500 se 400 kar do")
     if (isUpdateCue && customerRes.matchedCustomer && /\b(entry|transaction|udhaar|credit)\b/.test(lower)) {
@@ -1748,6 +1760,45 @@ function parseSingleClause(clause: string, index: number, context: StoreNluConte
         },
         {
           spoken_response: `Correct ${cust.name}'s ${lastTx.type} entry from ₹${lastTx.amount} to ₹${nums.explicitAmount}?`,
+        }
+      );
+    }
+
+    // If neither repayment nor add-credit phrasing was explicit (and not unambiguous full clear), clarify direction cleanly
+    if (!isExplicitRepayment && !isExplicitAddCredit && customerRes.matchedCustomer && nums.explicitAmount) {
+      const cust = customerRes.matchedCustomer;
+      const amt = nums.explicitAmount;
+      return makeCommand(
+        index,
+        clause,
+        'customers',
+        'CLARIFY',
+        language,
+        {
+          customer_id: cust.id,
+          customer_name: cust.name,
+          amount: amt,
+        },
+        {
+          clarification_required: true,
+          missing_information: ['transaction_intent'],
+          clarification_options: [
+            {
+              id: 'clarify_credit',
+              label: `Add Udhaar Credit (+₹${amt.toLocaleString('en-IN')})`,
+              sublabel: `Increase ${cust.name}'s pending udhaar`,
+              actionOverride: 'CREATE_CREDIT',
+              entitiesPatch: { customer_id: cust.id, customer_name: cust.name, amount: amt, payment_method: 'credit' },
+            },
+            {
+              id: 'clarify_repay',
+              label: `Record Payment Received (-₹${amt.toLocaleString('en-IN')})`,
+              sublabel: `Reduce ${cust.name}'s pending udhaar`,
+              actionOverride: 'CREATE_REPAYMENT',
+              entitiesPatch: { customer_id: cust.id, customer_name: cust.name, amount: amt, payment_method: 'cash' },
+            },
+          ],
+          spoken_response: `Did ${cust.name} take ₹${amt.toLocaleString('en-IN')} on udhaar, or pay ₹${amt.toLocaleString('en-IN')} back?`,
         }
       );
     }
@@ -2262,7 +2313,17 @@ function resolveFollowUpWithConversation(
         );
       }
 
-      const custRes = resolveCustomerFromContext(normalized, context.customers, true);
+      // If user issued a full new command with an amount or new action verb (e.g. "Ramesh paid me 1500 back"),
+      // do not hijack it as a short answer to an older customer clarification!
+      const isNewFullCommand =
+        nums.explicitAmount !== null ||
+        /\b(paid|paied|payed|gave|back|returned|wapas|aa\s*gaye|udhaar\s+diye|add\s+karo|sale|expense|stock|reduce|deduct)\b/.test(
+          lower
+        );
+
+      const custRes = isNewFullCommand
+        ? { matchedCustomer: null }
+        : resolveCustomerFromContext(normalized, context.customers, true);
       if (custRes.matchedCustomer) {
         const cust = custRes.matchedCustomer;
         // If prior intent was removing/clearing udhaar from a customer, look up latest tx or full balance!
