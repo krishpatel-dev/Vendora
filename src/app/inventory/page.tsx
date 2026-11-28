@@ -1,8 +1,16 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
-import { AnimatedNumber } from '@/components/ui/AnimatedNumber';
+import {
+  PageHeader,
+  Surface,
+  Button,
+  Badge,
+  SegmentedTabs,
+  Modal,
+  inputClass,
+  selectClass
+} from '@/components/ui/Primitives';
 import { useApp } from '@/lib/context/AppContext';
 import { repository } from '@/lib/data/repository';
 import { Product, UnitType } from '@/types/database';
@@ -10,15 +18,15 @@ import {
   Package,
   Plus,
   Search,
-  AlertTriangle,
-  X
+  AlertTriangle
 } from 'lucide-react';
 
 export default function InventoryPage() {
   const { t, formatCurrency, showToast } = useApp();
   const [products, setProducts] = useState<Product[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
-  const [filterLowStockOnly, setFilterLowStockOnly] = useState(false);
+  const [stockView, setStockView] = useState<'all' | 'low'>('all');
+  const [categoryFilter, setCategoryFilter] = useState('all');
 
   // Modals state
   const [isAddProductOpen, setIsAddProductOpen] = useState(false);
@@ -82,370 +90,387 @@ export default function InventoryPage() {
     loadData();
   };
 
-  const filteredProducts = products.filter(p => {
-    const matchesSearch = p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      (p.sku || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
-      p.category.toLowerCase().includes(searchQuery.toLowerCase());
-    if (filterLowStockOnly) {
-      return matchesSearch && p.current_stock <= p.low_stock_threshold;
-    }
-    return matchesSearch;
-  });
-
+  const categories = Array.from(new Set(products.map(p => p.category))).sort();
   const lowStockCount = products.filter(p => p.current_stock <= p.low_stock_threshold).length;
   const totalValuation = products.reduce((sum, p) => sum + p.purchase_price * p.current_stock, 0);
 
+  const filteredProducts = products.filter(p => {
+    const matchesSearch =
+      p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+      (p.sku || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+      p.category.toLowerCase().includes(searchQuery.toLowerCase());
+    const matchesCategory = categoryFilter === 'all' || p.category === categoryFilter;
+    const matchesStock = stockView === 'all' || p.current_stock <= p.low_stock_threshold;
+    return matchesSearch && matchesCategory && matchesStock;
+  });
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-bold text-[var(--text-primary)] tracking-tight">
-            {t.inventory.title}
-          </h2>
-          <p className="text-sm text-[var(--text-secondary)]">{t.inventory.subtitle}</p>
+      <PageHeader
+        title={t.inventory.title}
+        subtitle="Track product prices, retail margins, stock levels, and low-stock reorders"
+        actions={
+          <Button onClick={() => setIsAddProductOpen(true)}>
+            <Plus className="w-4 h-4" />
+            <span>{t.inventory.addProduct}</span>
+          </Button>
+        }
+      />
+
+      {/* Compact Inventory Summary Strip */}
+      <Surface className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[var(--border-subtle)]">
+        <div className="p-4">
+          <span className="text-xs text-[var(--text-muted)] block">Total Stock Valuation (Cost)</span>
+          <span className="text-xl font-semibold text-[var(--text-primary)] tabular-nums mt-0.5 block">
+            {formatCurrency(totalValuation)}
+          </span>
+          <span className="text-[11px] text-[var(--text-secondary)]">Wholesale cost of current inventory</span>
         </div>
 
-        <button
-          onClick={() => setIsAddProductOpen(true)}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--emerald-primary)] hover:bg-[var(--emerald-hover)] text-white font-semibold text-sm shadow-md shadow-[var(--emerald-primary)]/20 active:scale-95 transition-all"
-        >
-          <Plus className="w-4 h-4" />
-          <span>{t.inventory.addProduct}</span>
-        </button>
-      </div>
-
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="matte-glass-card p-5 rounded-2xl">
-          <span className="text-xs font-medium text-[var(--text-secondary)] block mb-1">
-            Total Inventory Valuation (Cost)
+        <div className="p-4">
+          <span className="text-xs text-[var(--text-muted)] block">Active Catalog SKUs</span>
+          <span className="text-xl font-semibold text-[var(--text-primary)] tabular-nums mt-0.5 block">
+            {products.length} Products
           </span>
-          <span className="text-2xl font-bold font-mono text-[var(--text-primary)] tabular-nums">
-            <AnimatedNumber value={totalValuation} prefix="₹" />
-          </span>
-          <p className="text-xs text-[var(--text-muted)] mt-1">Total wholesale stock value in store</p>
+          <span className="text-[11px] text-[var(--text-secondary)]">{categories.length} retail categories</span>
         </div>
 
-        <div className="matte-glass-card p-5 rounded-2xl">
-          <span className="text-xs font-medium text-[var(--text-secondary)] block mb-1">
-            Total Unique SKUs
+        <div className="p-4">
+          <span className="text-xs text-[var(--text-muted)] block">Low Stock Reorder Alerts</span>
+          <span
+            className={`text-xl font-semibold tabular-nums mt-0.5 block ${
+              lowStockCount > 0 ? 'text-[var(--error-text)]' : 'text-[var(--ok-text)]'
+            }`}
+          >
+            {lowStockCount} Items
           </span>
-          <span className="text-2xl font-bold font-mono text-[var(--text-primary)] tabular-nums">
-            <AnimatedNumber value={products.length} suffix=" Products" />
-          </span>
-          <p className="text-xs text-[var(--text-muted)] mt-1">Across 6 retail categories</p>
+          <span className="text-[11px] text-[var(--text-secondary)]">At or below safety threshold</span>
         </div>
+      </Surface>
 
-        <div className="matte-glass-card p-5 rounded-2xl">
-          <span className="text-xs font-medium text-[var(--text-secondary)] block mb-1">
-            Low Stock Alerts
-          </span>
-          <span className="text-2xl font-bold font-mono text-[var(--color-error)] tabular-nums">
-            <AnimatedNumber value={lowStockCount} suffix=" Items" />
-          </span>
-          <p className="text-xs text-[var(--text-muted)] mt-1">Running below safety reorder threshold</p>
-        </div>
-      </div>
+      {/* Main Product Table */}
+      <Surface className="overflow-hidden">
+        <div className="p-4 border-b border-[var(--border-subtle)] flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-1">
+            <div className="relative w-full sm:w-72">
+              <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-2.5" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                placeholder="Search product, brand, or SKU..."
+                className={`${inputClass} pl-9`}
+                aria-label="Search inventory"
+              />
+            </div>
 
-      {/* Filters & Search */}
-      <div className="matte-glass-secondary p-4 rounded-2xl flex flex-col sm:flex-row gap-4 items-center justify-between transition-colors">
-        <div className="relative w-full sm:w-80">
-          <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-3" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={e => setSearchQuery(e.target.value)}
-            placeholder="Search product, brand or SKU..."
-            className="w-full matte-glass-card rounded-xl pl-10 pr-4 py-2 text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--emerald-primary)]/20 focus:border-[var(--emerald-primary)]"
+            <select
+              value={categoryFilter}
+              onChange={e => setCategoryFilter(e.target.value)}
+              className={`${selectClass} sm:w-48 text-xs`}
+              aria-label="Filter by product category"
+            >
+              <option value="all">All Categories</option>
+              {categories.map(cat => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <SegmentedTabs
+            value={stockView}
+            onChange={setStockView}
+            options={[
+              { id: 'all', label: 'All Products', count: products.length },
+              { id: 'low', label: 'Low Stock', count: lowStockCount }
+            ]}
           />
         </div>
 
-        <div className="relative flex items-center matte-glass-secondary rounded-xl p-1 text-xs font-semibold">
-          {[
-            { id: false, label: 'All Products' },
-            { id: true, label: 'Low Stock Alerts' }
-          ].map(opt => {
-            const isActive = filterLowStockOnly === opt.id;
-            return (
-              <button
-                key={String(opt.id)}
-                onClick={() => setFilterLowStockOnly(opt.id)}
-                className={`relative px-3 py-1.5 rounded-lg transition-colors duration-200 z-10 flex items-center gap-1.5 ${
-                  isActive
-                    ? 'text-white'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {isActive && (
-                  <motion.div
-                    layoutId="inventoryFilterSlider"
-                    className="absolute inset-0 bg-[var(--emerald-primary)] rounded-lg shadow-xs"
-                    transition={{ type: 'spring', stiffness: 500, damping: 35 }}
-                  />
-                )}
-                {opt.id && <AlertTriangle className="w-3.5 h-3.5 relative z-10" />}
-                <span className="relative z-10">{opt.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
+        {filteredProducts.length === 0 ? (
+          <div className="p-12 text-center space-y-3">
+            <Package className="w-8 h-8 text-[var(--text-muted)] mx-auto" />
+            <div>
+              <p className="text-sm font-medium text-[var(--text-primary)]">No matching products found</p>
+              <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                Try clearing your search or category filter.
+              </p>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setSearchQuery('');
+                setCategoryFilter('all');
+                setStockView('all');
+              }}
+            >
+              Reset Filters
+            </Button>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-[var(--bg-subtle)] text-[11px] font-medium uppercase tracking-wider text-[var(--text-secondary)] border-b border-[var(--border-subtle)]">
+                <tr>
+                  <th className="px-5 py-3">Product Name & SKU</th>
+                  <th className="px-5 py-3">Category</th>
+                  <th className="px-5 py-3 text-right">Cost Price</th>
+                  <th className="px-5 py-3 text-right">Selling Price</th>
+                  <th className="px-5 py-3 text-right">Margin</th>
+                  <th className="px-5 py-3">Stock Remaining</th>
+                  <th className="px-5 py-3 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-subtle)]">
+                {filteredProducts.map(prod => {
+                  const isLow = prod.current_stock <= prod.low_stock_threshold;
+                  const margin = prod.selling_price - prod.purchase_price;
+                  const marginPercent = Math.round((margin / (prod.selling_price || 1)) * 100);
 
-      {/* Products Table */}
-      <div className="matte-glass-primary rounded-3xl overflow-hidden transition-colors">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm text-[var(--text-secondary)]">
-            <thead className="bg-[var(--glass-secondary)] text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] border-b border-[var(--border-divider)]">
-              <tr>
-                <th className="px-6 py-4">Product Name</th>
-                <th className="px-6 py-4">Category</th>
-                <th className="px-6 py-4">Cost Price</th>
-                <th className="px-6 py-4">Selling Price</th>
-                <th className="px-6 py-4">Gross Margin</th>
-                <th className="px-6 py-4">Stock Remaining</th>
-                <th className="px-6 py-4 text-right">Quick Stock +/-</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border-divider)] font-medium">
-              {filteredProducts.map(prod => {
-                const isLow = prod.current_stock <= prod.low_stock_threshold;
-                const margin = prod.selling_price - prod.purchase_price;
-                const marginPercent = Math.round((margin / (prod.selling_price || 1)) * 100);
-
-                return (
-                  <tr key={prod.id} className="hover:bg-[var(--glass-secondary)] transition-colors">
-                    <td className="px-6 py-4">
-                      <div>
-                        <span className="font-bold text-[var(--text-primary)] block">{prod.name}</span>
-                        <span className="text-xs text-[var(--text-muted)] font-mono">{prod.sku}</span>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 text-xs font-semibold text-[var(--text-secondary)]">
-                      {prod.category}
-                    </td>
-                    <td className="px-6 py-4 font-semibold text-[var(--text-primary)] font-mono">
-                      {formatCurrency(prod.purchase_price)}
-                    </td>
-                    <td className="px-6 py-4 font-bold text-[var(--emerald-primary)] font-mono">
-                      {formatCurrency(prod.selling_price)}
-                    </td>
-                    <td className="px-6 py-4 text-xs text-[var(--emerald-primary)] font-bold font-mono">
-                      +{formatCurrency(margin)} ({marginPercent}%)
-                    </td>
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`font-bold text-sm ${
-                            isLow ? 'text-[var(--color-error)]' : 'text-[var(--text-primary)]'
-                          }`}
-                        >
-                          {prod.current_stock} {prod.unit}s
+                  return (
+                    <tr key={prod.id} className="hover:bg-[var(--bg-subtle)]/40 transition-colors">
+                      <td className="px-5 py-3">
+                        <span className="font-medium text-[var(--text-primary)] block">
+                          {prod.name}
                         </span>
-                        {isLow && (
-                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-500/10 text-[var(--color-error)] border border-rose-500/20">
-                            Low Stock!
+                        <span className="text-[11px] text-[var(--text-muted)] font-mono">
+                          {prod.sku}
+                        </span>
+                      </td>
+                      <td className="px-5 py-3 whitespace-nowrap">
+                        <Badge tone="neutral">{prod.category}</Badge>
+                      </td>
+                      <td className="px-5 py-3 text-right text-[var(--text-secondary)] tabular-nums whitespace-nowrap">
+                        {formatCurrency(prod.purchase_price)}
+                      </td>
+                      <td className="px-5 py-3 text-right font-semibold text-[var(--text-primary)] tabular-nums whitespace-nowrap">
+                        {formatCurrency(prod.selling_price)}
+                      </td>
+                      <td className="px-5 py-3 text-right text-xs font-medium text-[var(--ok-text)] tabular-nums whitespace-nowrap">
+                        +{formatCurrency(margin)} ({marginPercent}%)
+                      </td>
+                      <td className="px-5 py-3 whitespace-nowrap">
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`font-semibold tabular-nums text-xs ${
+                              isLow ? 'text-[var(--error-text)]' : 'text-[var(--text-primary)]'
+                            }`}
+                          >
+                            {prod.current_stock} {prod.unit}s
                           </span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="px-6 py-4 text-right">
-                      <button
-                        onClick={() => setAdjustingProduct(prod)}
-                        className="px-3 py-1.5 rounded-xl matte-glass-card hover:bg-[var(--emerald-soft)] hover:text-[var(--emerald-primary)] text-[var(--text-primary)] text-xs font-bold transition-colors"
-                      >
-                        Adjust Stock
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </div>
+                          {isLow && (
+                            <Badge tone="warning">
+                              <AlertTriangle className="w-3 h-3" />
+                              <span>Reorder (Min {prod.low_stock_threshold})</span>
+                            </Badge>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-5 py-3 text-right whitespace-nowrap">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => setAdjustingProduct(prod)}
+                        >
+                          Adjust Stock
+                        </Button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Surface>
 
       {/* Adjust Stock Modal */}
-      {adjustingProduct && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-md animate-in fade-in">
-          <div className="matte-glass-floating rounded-3xl p-6 max-w-sm w-full space-y-4 text-[var(--text-primary)]">
-            <div className="flex items-center justify-between pb-2 border-b border-[var(--border-divider)]">
-              <div>
-                <h3 className="font-bold text-base text-[var(--text-primary)]">Adjust Stock Quantity</h3>
-                <p className="text-xs text-[var(--text-secondary)]">{adjustingProduct.name}</p>
-              </div>
-              <button
-                onClick={() => setAdjustingProduct(null)}
-                className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-              >
-                <X className="w-5 h-5" />
-              </button>
+      <Modal
+        isOpen={Boolean(adjustingProduct)}
+        onClose={() => setAdjustingProduct(null)}
+        title="Adjust Stock Quantity"
+        subtitle={adjustingProduct?.name}
+        maxWidthClass="max-w-sm"
+      >
+        {adjustingProduct && (
+          <form onSubmit={handleStockAdjustment} className="space-y-4">
+            <div className="p-3 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)] text-xs flex justify-between">
+              <span className="text-[var(--text-secondary)]">Current On-Hand Stock:</span>
+              <span className="font-semibold text-[var(--text-primary)] tabular-nums">
+                {adjustingProduct.current_stock} {adjustingProduct.unit}s
+              </span>
             </div>
 
-            <div className="p-3 rounded-2xl matte-glass-secondary text-xs text-[var(--text-secondary)]">
-              Current stock: <span className="font-bold text-[var(--text-primary)]">{adjustingProduct.current_stock} {adjustingProduct.unit}s</span>
+            <div>
+              <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1">
+                Quantity Change (Use +10 to add, -5 to deduct)
+              </label>
+              <input
+                type="number"
+                required
+                value={stockChangeQty}
+                onChange={e => setStockChangeQty(e.target.value)}
+                placeholder="e.g. +10 or -5"
+                className={`${inputClass} font-semibold tabular-nums`}
+              />
             </div>
 
-            <form onSubmit={handleStockAdjustment} className="space-y-3">
-              <div>
-                <label className="text-xs font-bold text-[var(--text-secondary)] block mb-1">
-                  Quantity to Add or Deduct (Use +5 to add, -3 to deduct)
-                </label>
-                <input
-                  type="number"
-                  required
-                  value={stockChangeQty}
-                  onChange={e => setStockChangeQty(e.target.value)}
-                  placeholder="e.g. +10 or -5"
-                  className="w-full matte-glass-card rounded-xl px-4 py-2.5 text-base font-bold text-[var(--text-primary)] font-mono"
-                />
-              </div>
+            <div className="grid grid-cols-4 gap-2">
+              {[5, 10, 20, 50].map(qty => (
+                <Button
+                  key={qty}
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setStockChangeQty(String(qty))}
+                >
+                  +{qty}
+                </Button>
+              ))}
+            </div>
 
-              <div className="grid grid-cols-4 gap-2 pt-1">
-                {[5, 10, 20, 50].map(qty => (
-                  <button
-                    key={qty}
-                    type="button"
-                    onClick={() => setStockChangeQty(String(qty))}
-                    className="py-1.5 rounded-lg bg-[var(--emerald-soft)] text-[var(--emerald-primary)] font-bold text-xs hover:opacity-80 transition-opacity"
-                  >
-                    +{qty}
-                  </button>
-                ))}
-              </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" onClick={() => setAdjustingProduct(null)}>
+                Cancel
+              </Button>
+              <Button type="submit">Update Stock</Button>
+            </div>
+          </form>
+        )}
+      </Modal>
 
-              <button
-                type="submit"
-                className="w-full py-2.5 rounded-xl bg-[var(--emerald-primary)] hover:bg-[var(--emerald-hover)] text-white font-bold text-xs shadow-xs mt-2 transition-all"
-              >
-                Confirm Stock Adjustment
-              </button>
-            </form>
+      {/* Add New Product Modal */}
+      <Modal
+        isOpen={isAddProductOpen}
+        onClose={() => setIsAddProductOpen(false)}
+        title={t.inventory.addProduct}
+        maxWidthClass="max-w-md"
+      >
+        <form onSubmit={handleAddProduct} className="space-y-3.5 text-sm">
+          <div>
+            <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1">
+              Product Title *
+            </label>
+            <input
+              type="text"
+              required
+              value={name}
+              onChange={e => setName(e.target.value)}
+              placeholder="e.g. Fortune Mustard Oil 1L"
+              className={inputClass}
+            />
           </div>
-        </div>
-      )}
 
-      {/* Add Product Modal */}
-      {isAddProductOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-md animate-in fade-in">
-          <div className="matte-glass-floating rounded-3xl p-6 max-w-md w-full space-y-4 text-[var(--text-primary)]">
-            <div className="flex items-center justify-between pb-2 border-b border-[var(--border-divider)]">
-              <h3 className="font-bold text-base text-[var(--text-primary)]">{t.inventory.addProduct}</h3>
-              <button
-                onClick={() => setIsAddProductOpen(false)}
-                className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1">
+                Category
+              </label>
+              <select
+                value={category}
+                onChange={e => setCategory(e.target.value)}
+                className={`${selectClass} w-full`}
               >
-                <X className="w-5 h-5" />
-              </button>
+                <option value="Grains & Flours">Grains & Flours</option>
+                <option value="Oils & Ghee">Oils & Ghee</option>
+                <option value="Sugar & Salt">Sugar & Salt</option>
+                <option value="Spices">Spices</option>
+                <option value="Snacks & Packaged Food">Snacks & Packaged Food</option>
+                <option value="Dairy">Dairy</option>
+                <option value="Beverages">Beverages</option>
+                <option value="Personal Care">Personal Care</option>
+                <option value="Cleaning & Household">Cleaning & Household</option>
+              </select>
             </div>
-
-            <form onSubmit={handleAddProduct} className="space-y-3 text-xs">
-              <div>
-                <label className="font-bold text-[var(--text-secondary)] block mb-1">Product Title *</label>
-                <input
-                  type="text"
-                  required
-                  value={name}
-                  onChange={e => setName(e.target.value)}
-                  placeholder="e.g. Fortune Mustard Oil 1L"
-                  className="w-full matte-glass-card rounded-xl px-3 py-2 text-[var(--text-primary)]"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="font-bold text-[var(--text-secondary)] block mb-1">Category</label>
-                  <select
-                    value={category}
-                    onChange={e => setCategory(e.target.value)}
-                    className="w-full matte-glass-card rounded-xl px-3 py-2 text-[var(--text-primary)]"
-                  >
-                    <option value="Grains & Flours" className="bg-[var(--bg-main)] text-[var(--text-primary)]">Grains & Flours</option>
-                    <option value="Oils & Ghee" className="bg-[var(--bg-main)] text-[var(--text-primary)]">Oils & Ghee</option>
-                    <option value="Sugar & Salt" className="bg-[var(--bg-main)] text-[var(--text-primary)]">Sugar & Salt</option>
-                    <option value="Snacks & Packaged Food" className="bg-[var(--bg-main)] text-[var(--text-primary)]">Snacks & Packaged Food</option>
-                    <option value="Dairy" className="bg-[var(--bg-main)] text-[var(--text-primary)]">Dairy</option>
-                    <option value="Beverages" className="bg-[var(--bg-main)] text-[var(--text-primary)]">Beverages</option>
-                    <option value="Personal Care" className="bg-[var(--bg-main)] text-[var(--text-primary)]">Personal Care</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="font-bold text-[var(--text-secondary)] block mb-1">Unit</label>
-                  <select
-                    value={unit}
-                    onChange={e => setUnit(e.target.value as UnitType)}
-                    className="w-full matte-glass-card rounded-xl px-3 py-2 text-[var(--text-primary)]"
-                  >
-                    <option value="packet" className="bg-[var(--bg-main)] text-[var(--text-primary)]">Packet</option>
-                    <option value="kg" className="bg-[var(--bg-main)] text-[var(--text-primary)]">Kg</option>
-                    <option value="gm" className="bg-[var(--bg-main)] text-[var(--text-primary)]">Gm</option>
-                    <option value="litre" className="bg-[var(--bg-main)] text-[var(--text-primary)]">Litre</option>
-                    <option value="piece" className="bg-[var(--bg-main)] text-[var(--text-primary)]">Piece</option>
-                    <option value="box" className="bg-[var(--bg-main)] text-[var(--text-primary)]">Box</option>
-                    <option value="bottle" className="bg-[var(--bg-main)] text-[var(--text-primary)]">Bottle</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="font-bold text-[var(--text-secondary)] block mb-1">Cost Price (₹)</label>
-                  <input
-                    type="number"
-                    required
-                    value={purchasePrice}
-                    onChange={e => setPurchasePrice(e.target.value)}
-                    placeholder="120"
-                    className="w-full matte-glass-card rounded-xl px-3 py-2 text-[var(--text-primary)] font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="font-bold text-[var(--text-secondary)] block mb-1">Selling Price (₹)</label>
-                  <input
-                    type="number"
-                    required
-                    value={sellingPrice}
-                    onChange={e => setSellingPrice(e.target.value)}
-                    placeholder="140"
-                    className="w-full matte-glass-card rounded-xl px-3 py-2 text-[var(--text-primary)] font-mono"
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="font-bold text-[var(--text-secondary)] block mb-1">Opening Stock</label>
-                  <input
-                    type="number"
-                    required
-                    value={currentStock}
-                    onChange={e => setCurrentStock(e.target.value)}
-                    placeholder="25"
-                    className="w-full matte-glass-card rounded-xl px-3 py-2 text-[var(--text-primary)] font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="font-bold text-[var(--text-secondary)] block mb-1">Low Stock Alert Level</label>
-                  <input
-                    type="number"
-                    value={threshold}
-                    onChange={e => setThreshold(e.target.value)}
-                    placeholder="5"
-                    className="w-full matte-glass-card rounded-xl px-3 py-2 text-[var(--text-primary)] font-mono"
-                  />
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                className="w-full py-2.5 rounded-xl bg-[var(--emerald-primary)] hover:bg-[var(--emerald-hover)] text-white font-bold text-xs shadow-xs mt-2 transition-all"
+            <div>
+              <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1">
+                Unit
+              </label>
+              <select
+                value={unit}
+                onChange={e => setUnit(e.target.value as UnitType)}
+                className={`${selectClass} w-full`}
               >
-                Save Product
-              </button>
-            </form>
+                <option value="packet">Packet</option>
+                <option value="kg">Kg</option>
+                <option value="gm">Gm</option>
+                <option value="litre">Litre</option>
+                <option value="piece">Piece</option>
+                <option value="box">Box</option>
+                <option value="bottle">Bottle</option>
+              </select>
+            </div>
           </div>
-        </div>
-      )}
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1">
+                Cost Price (₹) *
+              </label>
+              <input
+                type="number"
+                required
+                value={purchasePrice}
+                onChange={e => setPurchasePrice(e.target.value)}
+                placeholder="120"
+                className={`${inputClass} tabular-nums`}
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1">
+                Selling Price (₹) *
+              </label>
+              <input
+                type="number"
+                required
+                value={sellingPrice}
+                onChange={e => setSellingPrice(e.target.value)}
+                placeholder="145"
+                className={`${inputClass} tabular-nums`}
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1">
+                Opening Stock *
+              </label>
+              <input
+                type="number"
+                required
+                value={currentStock}
+                onChange={e => setCurrentStock(e.target.value)}
+                placeholder="25"
+                className={`${inputClass} tabular-nums`}
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1">
+                Low Stock Alert Level
+              </label>
+              <input
+                type="number"
+                value={threshold}
+                onChange={e => setThreshold(e.target.value)}
+                placeholder="5"
+                className={`${inputClass} tabular-nums`}
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setIsAddProductOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit">Save Product</Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

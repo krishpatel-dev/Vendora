@@ -4,11 +4,12 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/context/AuthContext';
-import { Store, Lock, Mail, User, Building, ArrowRight, Sparkles } from 'lucide-react';
+import { Surface, Button, inputClass } from '@/components/ui/Primitives';
+import { Store, Lock, Mail, User, Building, ArrowRight } from 'lucide-react';
 
 export default function SignUpPage() {
   const router = useRouter();
-  const { signUp, demoSignIn } = useAuth();
+  const { signUp } = useAuth();
   const [fullName, setFullName] = useState('');
   const [storeName, setStoreName] = useState('');
   const [email, setEmail] = useState('');
@@ -32,87 +33,85 @@ export default function SignUpPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-tr from-slate-100 via-emerald-50/30 to-slate-100 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
-      <div className="sm:mx-auto sm:w-full sm:max-w-md">
-        <div className="flex justify-center">
-          <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-emerald-600 to-teal-500 flex items-center justify-center text-white shadow-xl shadow-emerald-600/30">
-            <Store className="w-8 h-8" />
-          </div>
+    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex flex-col justify-center py-12 px-4 sm:px-6">
+      <div className="sm:mx-auto sm:w-full sm:max-w-md text-center space-y-2">
+        <div className="w-11 h-11 rounded-lg bg-[var(--brand-primary)] flex items-center justify-center text-white mx-auto">
+          <Store className="w-5 h-5" />
         </div>
-        <h2 className="mt-4 text-center text-2xl font-bold tracking-tight text-slate-900">
+        <h2 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">
           Create Vendora Store Account
         </h2>
-        <p className="mt-1 text-center text-xs text-slate-500 font-medium">
-          Start managing your shop with natural voice commands.
+        <p className="text-xs text-[var(--text-secondary)]">
+          Set up your Kirana billing, udhaar khata, and stock ledger
         </p>
       </div>
 
-      <div className="mt-8 sm:mx-auto sm:w-full sm:max-w-md px-4 sm:px-0">
-        <div className="bg-white dark:bg-[#121317] py-8 px-6 shadow-xl shadow-slate-200/50 dark:shadow-none rounded-3xl border border-slate-200/80 dark:border-white/10 sm:px-10 space-y-6 text-slate-900 dark:text-[#EDEEF0]">
+      <div className="mt-6 sm:mx-auto sm:w-full sm:max-w-md">
+        <Surface className="p-6 sm:p-8 space-y-5">
           {errorMsg && (
-            <div className="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-xs font-semibold text-rose-800">
+            <div className="p-3 rounded-lg bg-[var(--error-bg)] border border-[var(--error-border)] text-xs font-medium text-[var(--error-text)]">
               {errorMsg}
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-600 block mb-1">
+              <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1">
                 Owner Full Name
               </label>
               <div className="relative">
-                <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                <User className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-2.5" />
                 <input
                   type="text"
                   required
                   value={fullName}
                   onChange={e => setFullName(e.target.value)}
                   placeholder="Rajesh Kumar"
-                  className="w-full bg-slate-50 dark:bg-[#181A1F] border border-slate-200 dark:border-white/10 rounded-xl pl-10 pr-4 py-2.5 text-sm text-slate-800 dark:text-[#EDEEF0] focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                  className={`${inputClass} pl-9`}
                 />
               </div>
             </div>
 
             <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-600 block mb-1">
-                Kirana / Store Name
+              <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1">
+                Store Name
               </label>
               <div className="relative">
-                <Building className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                <Building className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-2.5" />
                 <input
                   type="text"
                   required
                   value={storeName}
                   onChange={e => setStoreName(e.target.value)}
                   placeholder="Shree Ganesh General Store"
-                  className="w-full bg-slate-50 dark:bg-[#181A1F] border border-slate-200 dark:border-white/10 rounded-xl pl-10 pr-4 py-2.5 text-sm text-slate-800 dark:text-[#EDEEF0] focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                  className={`${inputClass} pl-9`}
                 />
               </div>
             </div>
 
             <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-600 block mb-1">
+              <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1">
                 Email Address
               </label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                <Mail className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-2.5" />
                 <input
                   type="email"
                   required
                   value={email}
                   onChange={e => setEmail(e.target.value)}
                   placeholder="rajesh.kirana@gmail.com"
-                  className="w-full bg-slate-50 dark:bg-[#181A1F] border border-slate-200 dark:border-white/10 rounded-xl pl-10 pr-4 py-2.5 text-sm text-slate-800 dark:text-[#EDEEF0] focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                  className={`${inputClass} pl-9`}
                 />
               </div>
             </div>
 
             <div>
-              <label className="text-xs font-bold uppercase tracking-wider text-slate-600 block mb-1">
-                Create Password
+              <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1">
+                Password
               </label>
               <div className="relative">
-                <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                <Lock className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-2.5" />
                 <input
                   type="password"
                   required
@@ -120,28 +119,24 @@ export default function SignUpPage() {
                   value={password}
                   onChange={e => setPassword(e.target.value)}
                   placeholder="At least 6 characters"
-                  className="w-full bg-slate-50 dark:bg-[#181A1F] border border-slate-200 dark:border-white/10 rounded-xl pl-10 pr-4 py-2.5 text-sm text-slate-800 dark:text-[#EDEEF0] focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500"
+                  className={`${inputClass} pl-9`}
                 />
               </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold text-sm shadow-md shadow-emerald-700/20 active:scale-95 transition-all"
-            >
-              <span>{isSubmitting ? 'Creating...' : 'Register Store in Supabase'}</span>
+            <Button type="submit" disabled={isSubmitting} className="w-full">
+              <span>{isSubmitting ? 'Creating...' : 'Create Store Account'}</span>
               <ArrowRight className="w-4 h-4" />
-            </button>
+            </Button>
           </form>
 
-          <p className="text-center text-xs text-slate-500 pt-2">
-            Already have an account?{' '}
-            <Link href="/login" className="font-bold text-emerald-600 hover:underline">
+          <p className="text-center text-xs text-[var(--text-secondary)]">
+            Already have a store account?{' '}
+            <Link href="/login" className="font-medium text-[var(--brand-primary)] hover:underline">
               Sign In
             </Link>
           </p>
-        </div>
+        </Surface>
       </div>
     </div>
   );

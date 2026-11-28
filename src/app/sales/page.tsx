@@ -1,18 +1,27 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
-import { AnimatedNumber } from '@/components/ui/AnimatedNumber';
+import {
+  PageHeader,
+  Surface,
+  Button,
+  Badge,
+  SegmentedTabs,
+  PaymentModeBadge,
+  Modal,
+  inputClass,
+  selectClass
+} from '@/components/ui/Primitives';
 import { useApp } from '@/lib/context/AppContext';
 import { repository } from '@/lib/data/repository';
 import { Sale, Product, Customer } from '@/types/database';
 import {
-  TrendingUp,
   Plus,
   Search,
   Printer,
   CheckCircle2,
-  X
+  Clock,
+  Receipt
 } from 'lucide-react';
 
 export default function SalesPage() {
@@ -28,11 +37,13 @@ export default function SalesPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedInvoice, setSelectedInvoice] = useState<Sale | null>(null);
 
-  // Form State
+  // New Sale Form State
   const [customerId, setCustomerId] = useState('');
   const [customerName, setCustomerName] = useState('');
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'upi' | 'credit'>('cash');
-  const [cartItems, setCartItems] = useState<Array<{ product_id: string; product_name: string; quantity: number; unit_price: number; total_price: number }>>([]);
+  const [cartItems, setCartItems] = useState<
+    Array<{ product_id: string; product_name: string; quantity: number; unit_price: number; total_price: number }>
+  >([]);
   const [selectedProductId, setSelectedProductId] = useState('');
   const [itemQty, setItemQty] = useState(1);
 
@@ -46,7 +57,6 @@ export default function SalesPage() {
     loadData();
   }, []);
 
-  // Filter Sales based on search, payment mode, and date filter
   const now = new Date();
   const todayStr = now.toISOString().split('T')[0];
   const yesterdayStr = new Date(now.getTime() - 86400000).toISOString().split('T')[0];
@@ -150,446 +160,478 @@ export default function SalesPage() {
   };
 
   const totalSalesAmount = filteredSales.reduce((sum, s) => sum + Number(s.total_amount), 0);
+  const cashVolume = filteredSales
+    .filter(s => s.payment_method === 'cash')
+    .reduce((sum, s) => sum + Number(s.total_amount), 0);
+  const upiVolume = filteredSales
+    .filter(s => s.payment_method === 'upi')
+    .reduce((sum, s) => sum + Number(s.total_amount), 0);
+  const creditVolume = filteredSales
+    .filter(s => s.payment_method === 'credit')
+    .reduce((sum, s) => sum + Number(s.total_amount), 0);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-bold text-[var(--text-primary)] tracking-tight">
-            {t.sales.title}
-          </h2>
-          <p className="text-sm text-[var(--text-secondary)]">{t.sales.subtitle}</p>
+      <PageHeader
+        title={t.sales.title}
+        subtitle="Create counter bills, track payment modes, and print customer receipts"
+        actions={
+          <Button onClick={() => setIsModalOpen(true)}>
+            <Plus className="w-4 h-4" />
+            <span>{t.sales.newSale}</span>
+          </Button>
+        }
+      />
+
+      {/* Compact Inline Summary Strip */}
+      <Surface className="grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-[var(--border-subtle)]">
+        <div className="p-4">
+          <span className="text-xs text-[var(--text-muted)] block">Filtered Billing Volume</span>
+          <span className="text-lg font-semibold text-[var(--text-primary)] tabular-nums mt-0.5 block">
+            {formatCurrency(totalSalesAmount)}
+          </span>
+          <span className="text-[11px] text-[var(--text-secondary)]">
+            {filteredSales.length} invoices
+          </span>
+        </div>
+        <div className="p-4">
+          <span className="text-xs text-[var(--text-muted)] block">Cash Received</span>
+          <span className="text-lg font-semibold text-[var(--ok-text)] tabular-nums mt-0.5 block">
+            {formatCurrency(cashVolume)}
+          </span>
+          <span className="text-[11px] text-[var(--text-secondary)]">Counter drawer</span>
+        </div>
+        <div className="p-4">
+          <span className="text-xs text-[var(--text-muted)] block">Digital UPI</span>
+          <span className="text-lg font-semibold text-[var(--text-primary)] tabular-nums mt-0.5 block">
+            {formatCurrency(upiVolume)}
+          </span>
+          <span className="text-[11px] text-[var(--text-secondary)]">GPay / PhonePe</span>
+        </div>
+        <div className="p-4">
+          <span className="text-xs text-[var(--text-muted)] block">Credit / Udhaar Sales</span>
+          <span className="text-lg font-semibold text-[var(--warn-text)] tabular-nums mt-0.5 block">
+            {formatCurrency(creditVolume)}
+          </span>
+          <span className="text-[11px] text-[var(--text-secondary)]">Added to customer khatas</span>
+        </div>
+      </Surface>
+
+      {/* Main Billing Table Surface */}
+      <Surface className="overflow-hidden">
+        {/* Search & Filter Controls */}
+        <div className="p-4 border-b border-[var(--border-subtle)] space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="relative w-full sm:w-80">
+              <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-2.5" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={e => {
+                  setSearchQuery(e.target.value);
+                  setCurrentPage(1);
+                }}
+                placeholder="Search invoice # or customer name..."
+                className={`${inputClass} pl-9`}
+                aria-label="Search invoices"
+              />
+            </div>
+
+            <div className="text-xs text-[var(--text-secondary)] tabular-nums">
+              Showing <span className="font-semibold text-[var(--text-primary)]">{filteredSales.length}</span> of {sales.length} bills
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--border-subtle)]">
+            <div className="flex items-center gap-2 overflow-x-auto">
+              <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+                Period:
+              </span>
+              <SegmentedTabs
+                value={dateFilter}
+                onChange={v => {
+                  setDateFilter(v);
+                  setCurrentPage(1);
+                }}
+                options={[
+                  { id: 'all', label: 'All Time' },
+                  { id: 'today', label: 'Today' },
+                  { id: 'yesterday', label: 'Yesterday' },
+                  { id: '7days', label: 'Last 7D' },
+                  { id: '30days', label: 'Last 30D' }
+                ]}
+              />
+            </div>
+
+            <div className="flex items-center gap-2 overflow-x-auto">
+              <span className="text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+                Mode:
+              </span>
+              <SegmentedTabs
+                tone="neutral"
+                value={paymentFilter}
+                onChange={v => {
+                  setPaymentFilter(v);
+                  setCurrentPage(1);
+                }}
+                options={[
+                  { id: 'all', label: 'All' },
+                  { id: 'cash', label: 'Cash' },
+                  { id: 'upi', label: 'UPI' },
+                  { id: 'credit', label: 'Udhaar' }
+                ]}
+              />
+            </div>
+          </div>
         </div>
 
-        <button
-          onClick={() => setIsModalOpen(true)}
-          className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[var(--emerald-primary)] hover:bg-[var(--emerald-hover)] text-white font-semibold text-sm shadow-md shadow-[var(--emerald-primary)]/20 active:scale-95 transition-all"
-        >
-          <Plus className="w-4 h-4" />
-          <span>{t.sales.newSale}</span>
-        </button>
-      </div>
-
-      {/* Filter Bar & Search */}
-      <div className="matte-glass-secondary p-4 rounded-2xl space-y-3">
-        <div className="flex flex-col sm:flex-row gap-4 items-center justify-between">
-          <div className="relative w-full sm:w-80">
-            <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-3" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={e => {
-                setSearchQuery(e.target.value);
+        {/* Bills Table */}
+        {paginatedSales.length === 0 ? (
+          <div className="p-12 text-center space-y-3">
+            <Receipt className="w-8 h-8 text-[var(--text-muted)] mx-auto" />
+            <div>
+              <p className="text-sm font-medium text-[var(--text-primary)]">No matching bills found</p>
+              <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                Try clearing your search query or switching date/payment filters.
+              </p>
+            </div>
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                setSearchQuery('');
+                setPaymentFilter('all');
+                setDateFilter('all');
                 setCurrentPage(1);
               }}
-              placeholder="Search invoice or customer..."
-              className="w-full matte-glass-card rounded-xl pl-10 pr-4 py-2 text-sm text-[var(--text-primary)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--emerald-primary)]/20 focus:border-[var(--emerald-primary)]"
-            />
+            >
+              Reset Filters
+            </Button>
           </div>
-          <div className="text-xs text-[var(--text-secondary)]">
-            Total Bills: <span className="font-bold text-[var(--text-primary)]">{filteredSales.length}</span> (of {sales.length}) | Total Volume: <span className="font-bold font-mono text-[var(--emerald-primary)]">{formatCurrency(totalSalesAmount)}</span>
-          </div>
-        </div>
-
-        {/* Filter Pills with Motion Slider */}
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[var(--border-divider)] text-xs">
-          {/* Date Range Filters */}
-          <div className="flex items-center gap-1 overflow-x-auto py-1">
-            <span className="text-[var(--text-muted)] font-bold uppercase text-[10px] mr-1">Period:</span>
-            {[
-              { id: 'all', label: 'All Time' },
-              { id: 'today', label: 'Today' },
-              { id: 'yesterday', label: 'Yesterday' },
-              { id: '7days', label: 'Last 7D' },
-              { id: '30days', label: 'Last 30D' }
-            ].map(tab => {
-              const isActive = dateFilter === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => {
-                    setDateFilter(tab.id as any);
-                    setCurrentPage(1);
-                  }}
-                  className={`relative px-3 py-1 rounded-lg font-semibold transition-colors duration-200 z-10 ${
-                    isActive
-                      ? 'text-white'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {isActive && (
-                    <motion.div
-                      layoutId="salesDateFilterSlider"
-                      className="absolute inset-0 bg-[var(--emerald-primary)] rounded-lg shadow-xs"
-                      transition={{ type: 'spring', stiffness: 500, damping: 35 }}
-                    />
-                  )}
-                  <span className="relative z-10">{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Payment Mode Filters */}
-          <div className="flex items-center gap-1.5 overflow-x-auto py-1">
-            <span className="text-[var(--text-muted)] font-bold uppercase text-[10px] mr-1">Mode:</span>
-            {[
-              { id: 'all', label: 'All Modes' },
-              { id: 'cash', label: 'Cash' },
-              { id: 'upi', label: 'UPI' },
-              { id: 'credit', label: 'Udhaar' }
-            ].map(tab => {
-              const isActive = paymentFilter === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => {
-                    setPaymentFilter(tab.id as any);
-                    setCurrentPage(1);
-                  }}
-                  className={`relative px-3 py-1 rounded-lg font-semibold transition-colors duration-200 z-10 ${
-                    isActive
-                      ? 'text-white'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {isActive && (
-                    <motion.div
-                      layoutId="salesPaymentFilterSlider"
-                      className="absolute inset-0 bg-[var(--text-primary)] rounded-lg shadow-xs opacity-90"
-                      transition={{ type: 'spring', stiffness: 500, damping: 35 }}
-                    />
-                  )}
-                  <span className="relative z-10">{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-
-      {/* Sales Table - Matte Glass Surface */}
-      <div className="matte-glass-primary rounded-3xl overflow-hidden transition-colors">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm text-[var(--text-secondary)]">
-            <thead className="bg-[var(--glass-secondary)] text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] border-b border-[var(--border-divider)]">
-              <tr>
-                <th className="px-6 py-4">Invoice #</th>
-                <th className="px-6 py-4">Customer</th>
-                <th className="px-6 py-4">Date & Time</th>
-                <th className="px-6 py-4">Payment Mode</th>
-                <th className="px-6 py-4">Amount</th>
-                <th className="px-6 py-4">Status</th>
-                <th className="px-6 py-4 text-right">Receipt</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[var(--border-divider)] font-medium">
-              {paginatedSales.map(sale => (
-                <tr key={sale.id} className="hover:bg-[var(--glass-secondary)] transition-colors">
-                  <td className="px-6 py-4 font-bold text-[var(--text-primary)]">{sale.invoice_number}</td>
-                  <td className="px-6 py-4 text-[var(--text-primary)] font-semibold">{sale.customer_name || 'Walk-in Customer'}</td>
-                  <td className="px-6 py-4 text-xs text-[var(--text-muted)]">
-                    {new Date(sale.created_at).toLocaleDateString('en-IN', {
-                      day: 'numeric',
-                      month: 'short',
-                      year: 'numeric'
-                    })}{' '}
-                    •{' '}
-                    {new Date(sale.created_at).toLocaleTimeString('en-IN', {
-                      hour: '2-digit',
-                      minute: '2-digit'
-                    })}
-                  </td>
-                  <td className="px-6 py-4">
-                    <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold uppercase ${
-                      sale.payment_method === 'cash'
-                        ? 'bg-[var(--emerald-soft)] text-[var(--emerald-primary)] border border-[var(--emerald-border)]'
-                        : sale.payment_method === 'upi'
-                        ? 'bg-blue-500/10 text-[var(--color-info)] border border-blue-500/20'
-                        : 'bg-amber-500/10 text-[var(--color-warning)] border border-amber-500/20'
-                    }`}>
-                      {sale.payment_method}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 font-bold text-[var(--text-primary)] font-mono tabular-nums">
-                    {formatCurrency(sale.total_amount)}
-                  </td>
-                  <td className="px-6 py-4">
-                    <span className={`inline-flex items-center gap-1 text-xs font-semibold ${
-                      sale.payment_status === 'paid' ? 'text-[var(--color-success)]' : 'text-[var(--color-warning)]'
-                    }`}>
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span className="capitalize">{sale.payment_status}</span>
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 text-right">
-                    <button
-                      onClick={() => setSelectedInvoice(sale)}
-                      className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--emerald-primary)] hover:bg-[var(--emerald-soft)] transition-colors"
-                      title="View & Print Bill"
-                    >
-                      <Printer className="w-4 h-4" />
-                    </button>
-                  </td>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-[var(--bg-subtle)] text-[11px] font-medium uppercase tracking-wider text-[var(--text-secondary)] border-b border-[var(--border-subtle)]">
+                <tr>
+                  <th className="px-5 py-3">Invoice #</th>
+                  <th className="px-5 py-3">Customer</th>
+                  <th className="px-5 py-3">Date & Time</th>
+                  <th className="px-5 py-3">Payment Mode</th>
+                  <th className="px-5 py-3 text-right">Amount</th>
+                  <th className="px-5 py-3">Status</th>
+                  <th className="px-5 py-3 text-right">Receipt</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-subtle)]">
+                {paginatedSales.map(sale => (
+                  <tr
+                    key={sale.id}
+                    className="hover:bg-[var(--bg-subtle)]/40 transition-colors"
+                  >
+                    <td className="px-5 py-3 font-mono text-xs font-semibold text-[var(--text-primary)] whitespace-nowrap">
+                      {sale.invoice_number}
+                    </td>
+                    <td className="px-5 py-3 text-sm font-medium text-[var(--text-primary)]">
+                      {sale.customer_name || 'Walk-in Customer'}
+                    </td>
+                    <td className="px-5 py-3 text-xs text-[var(--text-muted)] whitespace-nowrap">
+                      {new Date(sale.created_at).toLocaleDateString('en-IN', {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric'
+                      })}{' '}
+                      •{' '}
+                      {new Date(sale.created_at).toLocaleTimeString('en-IN', {
+                        hour: '2-digit',
+                        minute: '2-digit'
+                      })}
+                    </td>
+                    <td className="px-5 py-3 whitespace-nowrap">
+                      <PaymentModeBadge mode={sale.payment_method} />
+                    </td>
+                    <td className="px-5 py-3 text-right font-semibold text-[var(--text-primary)] tabular-nums whitespace-nowrap">
+                      {formatCurrency(sale.total_amount)}
+                    </td>
+                    <td className="px-5 py-3 whitespace-nowrap">
+                      {sale.payment_status === 'paid' ? (
+                        <Badge tone="success">
+                          <CheckCircle2 className="w-3 h-3" />
+                          <span>Paid</span>
+                        </Badge>
+                      ) : (
+                        <Badge tone="warning">
+                          <Clock className="w-3 h-3" />
+                          <span className="capitalize">{sale.payment_status}</span>
+                        </Badge>
+                      )}
+                    </td>
+                    <td className="px-5 py-3 text-right whitespace-nowrap">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setSelectedInvoice(sale)}
+                        title="View and print receipt"
+                      >
+                        <Printer className="w-3.5 h-3.5" />
+                        <span>View</span>
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
 
         {/* Pagination Footer */}
-        <div className="px-6 py-4 border-t border-[var(--border-divider)] flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[var(--text-secondary)] bg-[var(--glass-secondary)]">
-          <div>
-            Showing <span className="font-bold text-[var(--text-primary)]">{(currentPage - 1) * pageSize + 1}</span> to{' '}
-            <span className="font-bold text-[var(--text-primary)]">{Math.min(currentPage * pageSize, filteredSales.length)}</span> of{' '}
-            <span className="font-bold text-[var(--text-primary)]">{filteredSales.length}</span> bills
+        <div className="px-5 py-3 border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)]/40 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-[var(--text-secondary)]">
+          <div className="tabular-nums">
+            Showing <span className="font-medium text-[var(--text-primary)]">{filteredSales.length === 0 ? 0 : (currentPage - 1) * pageSize + 1}</span> to{' '}
+            <span className="font-medium text-[var(--text-primary)]">{Math.min(currentPage * pageSize, filteredSales.length)}</span> of{' '}
+            <span className="font-medium text-[var(--text-primary)]">{filteredSales.length}</span> bills
           </div>
 
           <div className="flex items-center gap-2">
-            <button
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
               disabled={currentPage === 1}
-              className="px-3 py-1.5 rounded-lg border border-[var(--border-glass)] bg-[var(--glass-secondary)] text-[var(--text-primary)] hover:bg-[var(--glass-primary)] disabled:opacity-40 font-semibold transition-colors"
             >
               Previous
-            </button>
-            <span className="px-2 font-bold text-[var(--text-primary)]">
+            </Button>
+            <span className="px-2 font-medium text-[var(--text-primary)] tabular-nums">
               Page {currentPage} of {totalPages}
             </span>
-            <button
+            <Button
+              variant="secondary"
+              size="sm"
               onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
               disabled={currentPage === totalPages}
-              className="px-3 py-1.5 rounded-lg border border-[var(--border-glass)] bg-[var(--glass-secondary)] text-[var(--text-primary)] hover:bg-[var(--glass-primary)] disabled:opacity-40 font-semibold transition-colors"
             >
               Next
-            </button>
+            </Button>
           </div>
         </div>
-      </div>
+      </Surface>
 
-      {/* New Sale Modal - Matte Glass Floating Container */}
-      {isModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-md animate-in fade-in">
-          <div className="matte-glass-floating rounded-3xl w-full max-w-xl overflow-hidden max-h-[90vh] flex flex-col text-[var(--text-primary)]">
-            <div className="p-6 border-b border-[var(--border-divider)] flex items-center justify-between bg-[var(--glass-secondary)]">
-              <h3 className="font-bold text-lg text-[var(--text-primary)]">{t.sales.newSale}</h3>
-              <button
-                onClick={() => setIsModalOpen(false)}
-                className="p-1.5 rounded-lg text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--glass-secondary)] transition-colors"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
+      {/* New Sale Bill Modal */}
+      <Modal
+        isOpen={isModalOpen}
+        onClose={() => setIsModalOpen(false)}
+        title={t.sales.newSale}
+        subtitle="Add items and choose customer payment method"
+        maxWidthClass="max-w-xl"
+      >
+        <form onSubmit={handleCreateSale} className="space-y-4">
+          <div>
+            <label className="text-xs font-medium text-[var(--text-secondary)] block mb-1.5">
+              Customer (Leave default for counter walk-in)
+            </label>
+            <select
+              value={customerId}
+              onChange={e => setCustomerId(e.target.value)}
+              className={`${selectClass} w-full`}
+            >
+              <option value="">Walk-in Customer (Counter)</option>
+              {customers.map(c => (
+                <option key={c.id} value={c.id}>
+                  {c.name} ({c.phone || 'No phone'}) — Bal: ₹{c.balance || 0}
+                </option>
+              ))}
+            </select>
+          </div>
 
-            <form onSubmit={handleCreateSale} className="p-6 space-y-4 overflow-y-auto flex-1">
-              {/* Customer selection */}
-              <div>
-                <label className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] block mb-1.5">
-                  Select Customer (Optional for Walk-in)
-                </label>
+          {/* Add Product Item Row */}
+          <div className="p-3.5 rounded-lg bg-[var(--bg-subtle)] border border-[var(--border-subtle)] space-y-2.5">
+            <span className="text-xs font-medium text-[var(--text-secondary)] block">
+              Add Item to Bill
+            </span>
+            <div className="grid grid-cols-12 gap-2">
+              <div className="col-span-7 sm:col-span-8">
                 <select
-                  value={customerId}
-                  onChange={e => setCustomerId(e.target.value)}
-                  className="w-full matte-glass-card rounded-xl px-4 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--emerald-primary)]/20 focus:border-[var(--emerald-primary)]"
+                  value={selectedProductId}
+                  onChange={e => setSelectedProductId(e.target.value)}
+                  className={`${selectClass} w-full text-xs`}
                 >
-                  <option value="" className="bg-[var(--bg-main)] text-[var(--text-primary)]">Walk-in Customer (Counter)</option>
-                  {customers.map(c => (
-                    <option key={c.id} value={c.id} className="bg-[var(--bg-main)] text-[var(--text-primary)]">
-                      {c.name} ({c.phone || 'No phone'}) - Balance: ₹{c.balance || 0}
+                  <option value="">Choose product...</option>
+                  {products.map(p => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} (₹{p.selling_price}) • {p.current_stock} left
                     </option>
                   ))}
                 </select>
               </div>
-
-              {/* Add Items row */}
-              <div className="p-4 matte-glass-secondary rounded-2xl space-y-3">
-                <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-secondary)] block">
-                  Add Product Item
-                </span>
-                <div className="grid grid-cols-12 gap-2">
-                  <div className="col-span-8">
-                    <select
-                      value={selectedProductId}
-                      onChange={e => setSelectedProductId(e.target.value)}
-                      className="w-full matte-glass-card rounded-xl px-3 py-2 text-xs text-[var(--text-primary)]"
-                    >
-                      <option value="" className="bg-[var(--bg-main)] text-[var(--text-primary)]">Choose item...</option>
-                      {products.map(p => (
-                        <option key={p.id} value={p.id} className="bg-[var(--bg-main)] text-[var(--text-primary)]">
-                          {p.name} (₹{p.selling_price}) - {p.current_stock} in stock
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <div className="col-span-2">
-                    <input
-                      type="number"
-                      min={1}
-                      value={itemQty}
-                      onChange={e => setItemQty(Math.max(1, parseInt(e.target.value) || 1))}
-                      className="w-full matte-glass-card rounded-xl px-2 py-2 text-xs text-center text-[var(--text-primary)]"
-                    />
-                  </div>
-                  <div className="col-span-2">
-                    <button
-                      type="button"
-                      onClick={handleAddItemToCart}
-                      disabled={!selectedProductId}
-                      className="w-full py-2 bg-[var(--emerald-primary)] hover:bg-[var(--emerald-hover)] disabled:opacity-50 text-white rounded-xl text-xs font-bold"
-                    >
-                      Add
-                    </button>
-                  </div>
-                </div>
+              <div className="col-span-3 sm:col-span-2">
+                <input
+                  type="number"
+                  min={1}
+                  value={itemQty}
+                  onChange={e => setItemQty(Math.max(1, parseInt(e.target.value) || 1))}
+                  className={`${inputClass} text-center px-2`}
+                  aria-label="Item quantity"
+                />
               </div>
-
-              {/* Cart Items List */}
-              {cartItems.length > 0 && (
-                <div className="space-y-2">
-                  <span className="text-xs font-bold uppercase tracking-wider text-[var(--text-muted)] block">
-                    Items on Bill
-                  </span>
-                  <div className="divide-y divide-[var(--border-divider)] matte-glass-secondary rounded-2xl p-3 text-xs">
-                    {cartItems.map((item, idx) => (
-                      <div key={idx} className="py-2 flex items-center justify-between">
-                        <div>
-                          <p className="font-bold text-[var(--text-primary)]">{item.product_name}</p>
-                          <p className="text-[var(--text-muted)]">
-                            {item.quantity} × ₹{item.unit_price}
-                          </p>
-                        </div>
-                        <div className="flex items-center gap-3">
-                          <span className="font-bold text-[var(--text-primary)] font-mono">
-                            ₹{item.total_price.toLocaleString('en-IN')}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => handleRemoveItem(idx)}
-                            className="text-[var(--color-error)] hover:opacity-80 font-bold"
-                          >
-                            ×
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Total & Payment Method */}
-              <div className="pt-2 border-t border-[var(--border-divider)] flex items-center justify-between">
-                <div>
-                  <span className="text-xs text-[var(--text-muted)] block">Total Amount</span>
-                  <span className="text-xl font-bold text-[var(--emerald-primary)] font-mono">
-                    {formatCurrency(cartTotal)}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-1.5 matte-glass-secondary p-1 rounded-xl">
-                  {(['cash', 'upi', 'credit'] as const).map(mode => (
-                    <button
-                      key={mode}
-                      type="button"
-                      onClick={() => setPaymentMethod(mode)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold uppercase transition-all ${
-                        paymentMethod === mode
-                          ? 'bg-[var(--emerald-primary)] text-white shadow-xs'
-                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                      }`}
-                    >
-                      {mode}
-                    </button>
-                  ))}
-                </div>
+              <div className="col-span-2">
+                <Button
+                  type="button"
+                  onClick={handleAddItemToCart}
+                  disabled={!selectedProductId}
+                  className="w-full px-2"
+                >
+                  Add
+                </Button>
               </div>
-
-              <button
-                type="submit"
-                disabled={cartItems.length === 0}
-                className="w-full py-3 rounded-xl bg-[var(--emerald-primary)] hover:bg-[var(--emerald-hover)] disabled:opacity-50 text-white font-bold text-sm shadow-md shadow-[var(--emerald-primary)]/20 transition-all mt-4"
-              >
-                Save & Generate Bill
-              </button>
-            </form>
+            </div>
           </div>
-        </div>
-      )}
 
-      {/* Invoice Printable View Modal */}
-      {selectedInvoice && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 backdrop-blur-md animate-in fade-in">
-          <div className="matte-glass-floating rounded-3xl p-6 max-w-md w-full space-y-4 text-[var(--text-primary)]">
-            <div className="text-center pb-4 border-b border-dashed border-[var(--border-divider)]">
-              <h3 className="font-bold text-lg text-[var(--text-primary)]">Shree Ganesh General Store</h3>
-              <p className="text-xs text-[var(--text-secondary)]">Shop 12, Main Bazaar, Sector 4, Gandhinagar</p>
-              <p className="text-xs text-[var(--text-secondary)]">Phone: +91 98765 43210</p>
-              <div className="mt-3 inline-block bg-[var(--emerald-soft)] text-[var(--emerald-primary)] px-3 py-1 rounded-full text-xs font-bold font-mono border border-[var(--emerald-border)]">
+          {/* Cart Items */}
+          {cartItems.length > 0 && (
+            <div className="border border-[var(--border-subtle)] rounded-lg overflow-hidden">
+              <div className="divide-y divide-[var(--border-subtle)] text-xs">
+                {cartItems.map((item, idx) => (
+                  <div key={idx} className="px-3.5 py-2.5 flex items-center justify-between gap-3">
+                    <div>
+                      <p className="font-medium text-[var(--text-primary)]">{item.product_name}</p>
+                      <p className="text-[var(--text-muted)]">
+                        {item.quantity} × ₹{item.unit_price}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="font-semibold text-[var(--text-primary)] tabular-nums">
+                        ₹{item.total_price.toLocaleString('en-IN')}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveItem(idx)}
+                        className="text-[var(--error-text)] hover:underline text-xs font-medium"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Total & Payment Mode */}
+          <div className="pt-3 border-t border-[var(--border-subtle)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <span className="text-xs text-[var(--text-muted)] block">Total Bill Amount</span>
+              <span className="text-xl font-semibold text-[var(--brand-primary)] tabular-nums">
+                {formatCurrency(cartTotal)}
+              </span>
+            </div>
+
+            <SegmentedTabs
+              value={paymentMethod}
+              onChange={setPaymentMethod}
+              size="md"
+              options={[
+                { id: 'cash', label: 'Cash' },
+                { id: 'upi', label: 'UPI' },
+                { id: 'credit', label: 'Udhaar' }
+              ]}
+            />
+          </div>
+
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setIsModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={cartItems.length === 0}>
+              Save & Generate Bill
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Printable Receipt Modal */}
+      <Modal
+        isOpen={Boolean(selectedInvoice)}
+        onClose={() => setSelectedInvoice(null)}
+        title="Tax & Counter Receipt"
+        subtitle={selectedInvoice ? `Invoice ${selectedInvoice.invoice_number}` : ''}
+        maxWidthClass="max-w-md"
+      >
+        {selectedInvoice && (
+          <div className="space-y-4">
+            <div className="text-center pb-3 border-b border-dashed border-[var(--border-strong)]">
+              <h4 className="font-semibold text-base text-[var(--text-primary)]">
+                Shree Ganesh General Store & Kirana
+              </h4>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Shop 12, Main Bazaar, Sector 4, Gandhinagar
+              </p>
+              <p className="text-xs text-[var(--text-muted)]">Phone: +91 98765 43210</p>
+              <div className="mt-2 inline-block px-2.5 py-0.5 rounded bg-[var(--bg-subtle)] text-[var(--text-primary)] text-xs font-mono font-medium border border-[var(--border-subtle)]">
                 {selectedInvoice.invoice_number}
               </div>
             </div>
 
-            <div className="text-xs space-y-1 text-[var(--text-secondary)]">
+            <div className="text-xs space-y-1.5 text-[var(--text-secondary)]">
               <div className="flex justify-between">
-                <span>Date:</span>
-                <span className="font-bold text-[var(--text-primary)]">
+                <span>Date & Time:</span>
+                <span className="font-medium text-[var(--text-primary)]">
                   {new Date(selectedInvoice.created_at).toLocaleString('en-IN')}
                 </span>
               </div>
               <div className="flex justify-between">
                 <span>Customer:</span>
-                <span className="font-bold text-[var(--text-primary)]">
-                  {selectedInvoice.customer_name || 'Walk-in'}
+                <span className="font-medium text-[var(--text-primary)]">
+                  {selectedInvoice.customer_name || 'Walk-in Customer'}
                 </span>
               </div>
-              <div className="flex justify-between">
+              <div className="flex justify-between items-center">
                 <span>Payment Mode:</span>
-                <span className="font-bold uppercase text-[var(--text-primary)]">
-                  {selectedInvoice.payment_method}
-                </span>
+                <PaymentModeBadge mode={selectedInvoice.payment_method} />
               </div>
             </div>
 
-            <div className="py-2 border-t border-b border-dashed border-[var(--border-divider)]">
-              <span className="text-xs font-bold block mb-2 text-[var(--text-primary)]">Items:</span>
+            <div className="py-2.5 border-t border-b border-dashed border-[var(--border-strong)]">
+              <div className="flex justify-between text-[11px] font-medium uppercase text-[var(--text-muted)] mb-2">
+                <span>Item Details</span>
+                <span>Total</span>
+              </div>
               <div className="space-y-1.5 text-xs">
                 {selectedInvoice.items?.map((item, i) => (
-                  <div key={i} className="flex justify-between">
-                    <span>
+                  <div key={i} className="flex justify-between gap-2">
+                    <span className="text-[var(--text-primary)]">
                       {item.product_name} × {item.quantity}
                     </span>
-                    <span className="font-bold font-mono">₹{item.total_price}</span>
+                    <span className="font-medium tabular-nums text-[var(--text-primary)]">
+                      ₹{item.total_price.toLocaleString('en-IN')}
+                    </span>
                   </div>
                 ))}
               </div>
             </div>
 
-            <div className="flex justify-between text-base font-bold text-[var(--text-primary)] pt-2">
-              <span>Total Bill:</span>
-              <span className="text-[var(--emerald-primary)] font-mono">{formatCurrency(selectedInvoice.total_amount)}</span>
+            <div className="flex justify-between items-center text-base font-semibold text-[var(--text-primary)]">
+              <span>Grand Total</span>
+              <span className="text-[var(--brand-primary)] tabular-nums">
+                {formatCurrency(selectedInvoice.total_amount)}
+              </span>
             </div>
 
-            <div className="text-center pt-2 text-[11px] text-[var(--text-muted)]">
-              Thank you for shopping with us! Visit again.
-            </div>
+            <p className="text-center text-[11px] text-[var(--text-muted)]">
+              Thank you for shopping with us. Visit again!
+            </p>
 
             <div className="flex gap-2 pt-2">
-              <button
-                onClick={() => window.print()}
-                className="flex-1 py-2 bg-[var(--emerald-primary)] text-white rounded-xl text-xs font-bold shadow-sm hover:bg-[var(--emerald-hover)] transition-all"
-              >
-                Print Receipt
-              </button>
-              <button
-                onClick={() => setSelectedInvoice(null)}
-                className="px-4 py-2 bg-[var(--glass-secondary)] text-[var(--text-primary)] rounded-xl text-xs font-bold hover:bg-[var(--glass-primary)] border border-[var(--border-glass)] transition-all"
-              >
+              <Button onClick={() => window.print()} className="flex-1">
+                <Printer className="w-3.5 h-3.5" />
+                <span>Print Receipt</span>
+              </Button>
+              <Button variant="secondary" onClick={() => setSelectedInvoice(null)}>
                 Close
-              </button>
+              </Button>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </Modal>
     </div>
   );
 }

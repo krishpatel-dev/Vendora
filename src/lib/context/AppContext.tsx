@@ -173,18 +173,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
       {children}
       {toast && (
         <div
-          className={`fixed bottom-6 right-6 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-lg border text-sm font-medium transition-all transform animate-in fade-in slide-in-from-bottom-3 ${
+          role="status"
+          aria-live="polite"
+          className={`fixed bottom-5 left-1/2 -translate-x-1/2 sm:left-auto sm:translate-x-0 sm:right-5 sm:bottom-16 z-50 flex items-center gap-3 px-4 py-2.5 rounded-lg shadow-lg border text-xs font-medium transition-all ${
             toast.type === 'error'
-              ? 'bg-rose-50 border-rose-200 text-rose-800'
+              ? 'bg-[var(--error-bg)] border-[var(--error-border)] text-[var(--error-text)]'
               : toast.type === 'info'
-              ? 'bg-blue-50 border-blue-200 text-blue-800'
-              : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+              ? 'bg-[var(--bg-surface)] border-[var(--border-strong)] text-[var(--text-primary)]'
+              : 'bg-[var(--ok-bg)] border-[var(--ok-border)] text-[var(--ok-text)]'
           }`}
         >
           <span>{toast.message}</span>
           <button
             onClick={() => setToast(null)}
-            className="text-xs opacity-70 hover:opacity-100 ml-2"
+            className="text-xs opacity-70 hover:opacity-100 ml-1 px-1"
+            aria-label="Dismiss notification"
           >
             ✕
           </button>

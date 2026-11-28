@@ -1,178 +1,246 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
-import { AnimatedNumber } from '@/components/ui/AnimatedNumber';
+import {
+  PageHeader,
+  Surface,
+  Button,
+  SegmentedTabs,
+  inputClass
+} from '@/components/ui/Primitives';
 import { useApp } from '@/lib/context/AppContext';
 import { repository } from '@/lib/data/repository';
 import { DailyReport } from '@/types/database';
-import {
-  Printer
-} from 'lucide-react';
+import { Printer } from 'lucide-react';
 
 export default function ReportsPage() {
   const { t, formatCurrency, business } = useApp();
   const [report, setReport] = useState<DailyReport | null>(null);
   const [selectedDate, setSelectedDate] = useState(new Date().toISOString().split('T')[0]);
 
-  const loadReport = (dateStr?: string) => {
-    const rep = repository.generateDailyReport(dateStr || selectedDate);
-    setReport(rep);
-  };
+  const todayStr = new Date().toISOString().split('T')[0];
+  const yesterdayStr = new Date(Date.now() - 86400000).toISOString().split('T')[0];
 
   useEffect(() => {
-    loadReport();
+    setReport(repository.generateDailyReport(selectedDate));
   }, [selectedDate]);
 
   const handlePrint = () => {
     window.print();
   };
 
+  const presetValue =
+    selectedDate === todayStr ? todayStr : selectedDate === yesterdayStr ? yesterdayStr : '';
+
+  const netUdhaarChange = report
+    ? report.total_credit_given - report.total_credit_collected
+    : 0;
+
   return (
-    <div className="space-y-6 max-w-4xl mx-auto">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="text-2xl font-bold text-[var(--text-primary)] tracking-tight">
-            {t.reports.title}
-          </h2>
-          <p className="text-sm text-[var(--text-secondary)]">{t.reports.subtitle}</p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          {/* Quick Date Presets with Motion Slider */}
-          <div className="relative flex items-center matte-glass-secondary rounded-xl p-1 text-xs font-semibold">
-            {[
-              { id: new Date().toISOString().split('T')[0], label: 'Today' },
-              { id: new Date(Date.now() - 86400000).toISOString().split('T')[0], label: 'Yesterday' }
-            ].map(preset => {
-              const isActive = selectedDate === preset.id;
-              return (
-                <button
-                  key={preset.label}
-                  onClick={() => setSelectedDate(preset.id)}
-                  className={`relative px-3 py-1.5 rounded-lg transition-colors duration-200 z-10 ${
-                    isActive
-                      ? 'text-white'
-                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                  }`}
-                >
-                  {isActive && (
-                    <motion.div
-                      layoutId="reportsDateSlider"
-                      className="absolute inset-0 bg-[var(--emerald-primary)] rounded-lg shadow-xs"
-                      transition={{ type: 'spring', stiffness: 500, damping: 35 }}
-                    />
-                  )}
-                  <span className="relative z-10">{preset.label}</span>
-                </button>
-              );
-            })}
-          </div>
-
-          <input
-            type="date"
-            value={selectedDate}
-            onChange={e => setSelectedDate(e.target.value)}
-            className="matte-glass-card rounded-xl px-3 py-2 text-xs font-bold text-[var(--text-primary)] focus:outline-none"
-          />
-
-          <button
-            onClick={handlePrint}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-[var(--emerald-primary)] hover:bg-[var(--emerald-hover)] text-white font-bold text-xs shadow-md shadow-[var(--emerald-primary)]/20 active:scale-95 transition-all"
-          >
-            <Printer className="w-4 h-4" />
-            <span>{t.reports.printReport}</span>
-          </button>
-        </div>
+    <div className="space-y-5 max-w-4xl mx-auto">
+      {/* Header & Controls (Hidden in Print) */}
+      <div className="print:hidden">
+        <PageHeader
+          title={t.reports.title}
+          subtitle="Formal end-of-day cash drawer tally, payment breakdown, and udhaar movement statement"
+          actions={
+            <>
+              <SegmentedTabs
+                value={presetValue || todayStr}
+                onChange={setSelectedDate}
+                options={[
+                  { id: todayStr, label: 'Today' },
+                  { id: yesterdayStr, label: 'Yesterday' }
+                ]}
+              />
+              <input
+                type="date"
+                value={selectedDate}
+                onChange={e => setSelectedDate(e.target.value)}
+                className={`${inputClass} w-auto h-8 text-xs font-mono`}
+                aria-label="Report date"
+              />
+              <Button size="sm" onClick={handlePrint}>
+                <Printer className="w-3.5 h-3.5" />
+                <span>{t.reports.printReport}</span>
+              </Button>
+            </>
+          }
+        />
       </div>
 
-      {/* Main Printable Closing Document Sheet */}
+      {/* Formal Printable Accounting Sheet */}
       {report && (
-        <div className="matte-glass-primary rounded-3xl p-8 border border-[var(--border-glass)] space-y-8 print:border-none print:shadow-none print:bg-white print:text-black transition-colors">
-          {/* Shop Header */}
-          <div className="text-center pb-6 border-b border-dashed border-[var(--border-divider)] space-y-1">
-            <h1 className="text-xl font-bold text-[var(--text-primary)] tracking-tight">{business.name}</h1>
-            <p className="text-xs text-[var(--text-secondary)]">{business.address}</p>
-            <p className="text-xs text-[var(--text-secondary)]">Phone: {business.phone} • GST/Shop Act Registered</p>
-            <div className="mt-3 inline-block px-4 py-1 rounded-full bg-[var(--emerald-soft)] text-[var(--emerald-primary)] border border-[var(--emerald-border)] font-bold text-xs font-mono">
-              Daily Closing Evening Tally • Date: {report.report_date}
-            </div>
-          </div>
-
-          {/* Core Tally 4x2 Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <div className="p-4 rounded-2xl matte-glass-secondary">
-              <span className="text-xs text-[var(--text-secondary)] block mb-1">Total Sales (Turnover)</span>
-              <span className="text-xl font-bold text-[var(--text-primary)] font-mono tabular-nums"><AnimatedNumber value={report.total_sales} prefix="₹" /></span>
-            </div>
-
-            <div className="p-4 rounded-2xl matte-glass-secondary">
-              <span className="text-xs text-[var(--text-secondary)] block mb-1">Total Expenses</span>
-              <span className="text-xl font-bold text-[var(--color-error)] font-mono tabular-nums">- <AnimatedNumber value={report.total_expenses} prefix="₹" /></span>
-            </div>
-
-            <div className="p-4 rounded-2xl matte-glass-secondary">
-              <span className="text-xs text-[var(--text-secondary)] block mb-1">Gross Profit (Est.)</span>
-              <span className="text-xl font-bold text-[var(--emerald-primary)] font-mono tabular-nums"><AnimatedNumber value={report.gross_profit_estimate} prefix="₹" /></span>
-            </div>
-
-            <div className="p-4 rounded-2xl matte-glass-secondary">
-              <span className="text-xs text-[var(--text-secondary)] block mb-1">Stock Valuation</span>
-              <span className="text-xl font-bold text-[var(--text-primary)] font-mono tabular-nums"><AnimatedNumber value={report.stock_valuation} prefix="₹" /></span>
-            </div>
-          </div>
-
-          {/* Payment Mode Breakdown */}
-          <div className="space-y-3">
-            <h3 className="font-bold text-sm uppercase tracking-wider text-[var(--text-muted)]">
-              Payment Mode Collection Breakdown
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-xs font-semibold">
-              <div className="p-4 rounded-2xl bg-[var(--emerald-soft)] border border-[var(--emerald-border)] flex justify-between items-center text-[var(--text-primary)]">
-                <span>Cash in Drawer (Galla):</span>
-                <span className="text-sm font-bold text-[var(--emerald-primary)] font-mono tabular-nums"><AnimatedNumber value={report.cash_sales} prefix="₹" /></span>
-              </div>
-              <div className="p-4 rounded-2xl bg-blue-500/10 border border-blue-500/20 flex justify-between items-center text-[var(--text-primary)]">
-                <span>Digital UPI (GPay/PhonePe):</span>
-                <span className="text-sm font-bold text-[var(--color-info)] font-mono tabular-nums"><AnimatedNumber value={report.upi_sales} prefix="₹" /></span>
-              </div>
-              <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex justify-between items-center text-[var(--text-primary)]">
-                <span>Credit Sales (Udhaar Given):</span>
-                <span className="text-sm font-bold text-[var(--color-warning)] font-mono tabular-nums"><AnimatedNumber value={report.credit_sales} prefix="₹" /></span>
-              </div>
-            </div>
-          </div>
-
-          {/* Udhaar Ledger Settlement for the Day */}
-          <div className="space-y-3">
-            <h3 className="font-bold text-sm uppercase tracking-wider text-[var(--text-muted)]">
-              Customer Udhaar Movement Today
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs font-semibold">
-              <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex justify-between items-center text-[var(--text-primary)]">
-                <span>New Udhaar Extended to Customers:</span>
-                <span className="text-sm font-bold text-[var(--color-warning)] font-mono tabular-nums"><AnimatedNumber value={report.total_credit_given} prefix="₹" /></span>
-              </div>
-              <div className="p-4 rounded-2xl bg-[var(--emerald-soft)] border border-[var(--emerald-border)] flex justify-between items-center text-[var(--text-primary)]">
-                <span>Udhaar Payments Recovered Today:</span>
-                <span className="text-sm font-bold text-[var(--emerald-primary)] font-mono tabular-nums"><AnimatedNumber value={report.total_credit_collected} prefix="₹" /></span>
-              </div>
-            </div>
-          </div>
-
-          {/* Daily Closing Signoff */}
-          <div className="pt-8 border-t border-dashed border-[var(--border-divider)] flex flex-col sm:flex-row items-center justify-between text-xs text-[var(--text-secondary)] gap-4">
+        <Surface className="p-6 sm:p-8 space-y-7 print:border-none print:shadow-none print:rounded-none print:bg-white print:text-black print:p-0">
+          {/* Letterhead */}
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between pb-5 border-b border-[var(--border-subtle)] print:border-neutral-300 gap-3">
             <div>
-              <p>Verified and closed by: <span className="font-bold text-[var(--text-primary)]">Rajesh Kumar (Proprietor)</span></p>
-              <p className="text-[11px] text-[var(--text-muted)]">Generated automatically by Vendora AI Assistant</p>
+              <h1 className="text-lg font-semibold text-[var(--text-primary)] print:text-black">
+                {business.name}
+              </h1>
+              <p className="text-xs text-[var(--text-secondary)] print:text-neutral-600 mt-0.5">
+                {business.address} • Phone: {business.phone}
+              </p>
             </div>
-            <div className="text-center sm:text-right border-t sm:border-t-0 pt-2 sm:pt-0">
-              <div className="h-10 border-b border-[var(--border-glass)] w-44 mb-1"></div>
-              <span className="text-[11px] text-[var(--text-muted)]">Owner Signature</span>
+            <div className="sm:text-right">
+              <span className="text-[11px] uppercase tracking-wider font-medium text-[var(--text-muted)] print:text-neutral-500 block">
+                Daily Closing Statement
+              </span>
+              <span className="text-sm font-mono font-semibold text-[var(--text-primary)] print:text-black">
+                Date: {report.report_date}
+              </span>
             </div>
           </div>
-        </div>
+
+          {/* 1. Core Financial Summary */}
+          <div className="space-y-2.5">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] print:text-neutral-600">
+              1. Financial Summary
+            </h3>
+            <div className="grid grid-cols-2 sm:grid-cols-4 border border-[var(--border-subtle)] print:border-neutral-300 rounded-lg divide-y sm:divide-y-0 sm:divide-x divide-[var(--border-subtle)] print:divide-neutral-300">
+              <div className="p-4">
+                <span className="text-xs text-[var(--text-secondary)] print:text-neutral-600 block">
+                  Total Sales Turnover
+                </span>
+                <span className="text-lg font-semibold text-[var(--text-primary)] print:text-black tabular-nums mt-1 block">
+                  {formatCurrency(report.total_sales)}
+                </span>
+              </div>
+              <div className="p-4">
+                <span className="text-xs text-[var(--text-secondary)] print:text-neutral-600 block">
+                  Total Expenses
+                </span>
+                <span className="text-lg font-semibold text-[var(--error-text)] print:text-black tabular-nums mt-1 block">
+                  -{formatCurrency(report.total_expenses)}
+                </span>
+              </div>
+              <div className="p-4">
+                <span className="text-xs text-[var(--text-secondary)] print:text-neutral-600 block">
+                  Gross Profit (Est.)
+                </span>
+                <span className="text-lg font-semibold text-[var(--ok-text)] print:text-black tabular-nums mt-1 block">
+                  {formatCurrency(report.gross_profit_estimate)}
+                </span>
+              </div>
+              <div className="p-4">
+                <span className="text-xs text-[var(--text-secondary)] print:text-neutral-600 block">
+                  Closing Stock Valuation
+                </span>
+                <span className="text-lg font-semibold text-[var(--text-primary)] print:text-black tabular-nums mt-1 block">
+                  {formatCurrency(report.stock_valuation)}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* 2. Payment Mode Collection Breakdown (Zero Blue) */}
+          <div className="space-y-2.5">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] print:text-neutral-600">
+              2. Payment Mode Collection Breakdown
+            </h3>
+            <div className="border border-[var(--border-subtle)] print:border-neutral-300 rounded-lg overflow-hidden">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[var(--bg-subtle)] print:bg-neutral-100 text-[11px] font-medium uppercase tracking-wider text-[var(--text-secondary)] print:text-neutral-700 border-b border-[var(--border-subtle)] print:border-neutral-300">
+                  <tr>
+                    <th className="px-4 py-2.5">Collection Mode</th>
+                    <th className="px-4 py-2.5">Account / Settlement</th>
+                    <th className="px-4 py-2.5 text-right">Amount</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-subtle)] print:divide-neutral-300">
+                  <tr>
+                    <td className="px-4 py-3 font-medium text-[var(--text-primary)] print:text-black">
+                      Cash in Drawer (Galla)
+                    </td>
+                    <td className="px-4 py-3 text-[var(--text-secondary)] print:text-neutral-600">
+                      Physical counter cash tally
+                    </td>
+                    <td className="px-4 py-3 text-right font-semibold text-[var(--ok-text)] print:text-black tabular-nums">
+                      {formatCurrency(report.cash_sales)}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="px-4 py-3 font-medium text-[var(--text-primary)] print:text-black">
+                      Digital UPI (GPay / PhonePe)
+                    </td>
+                    <td className="px-4 py-3 text-[var(--text-secondary)] print:text-neutral-600">
+                      Settled directly to linked bank account
+                    </td>
+                    <td className="px-4 py-3 text-right font-semibold text-[var(--text-primary)] print:text-black tabular-nums">
+                      {formatCurrency(report.upi_sales)}
+                    </td>
+                  </tr>
+                  <tr>
+                    <td className="px-4 py-3 font-medium text-[var(--text-primary)] print:text-black">
+                      Credit Sales (Udhaar Given)
+                    </td>
+                    <td className="px-4 py-3 text-[var(--text-secondary)] print:text-neutral-600">
+                      Added to customer udhaar khata receivables
+                    </td>
+                    <td className="px-4 py-3 text-right font-semibold text-[var(--warn-text)] print:text-black tabular-nums">
+                      {formatCurrency(report.credit_sales)}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* 3. Customer Udhaar Settlement Movement */}
+          <div className="space-y-2.5">
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)] print:text-neutral-600">
+              3. Customer Udhaar Movement
+            </h3>
+            <div className="grid grid-cols-1 sm:grid-cols-3 border border-[var(--border-subtle)] print:border-neutral-300 rounded-lg divide-y sm:divide-y-0 sm:divide-x divide-[var(--border-subtle)] print:divide-neutral-300">
+              <div className="p-4">
+                <span className="text-xs text-[var(--text-secondary)] print:text-neutral-600 block">
+                  New Credit Extended
+                </span>
+                <span className="text-base font-semibold text-[var(--warn-text)] print:text-black tabular-nums mt-1 block">
+                  +{formatCurrency(report.total_credit_given)}
+                </span>
+              </div>
+              <div className="p-4">
+                <span className="text-xs text-[var(--text-secondary)] print:text-neutral-600 block">
+                  Udhaar Recovered Today
+                </span>
+                <span className="text-base font-semibold text-[var(--ok-text)] print:text-black tabular-nums mt-1 block">
+                  -{formatCurrency(report.total_credit_collected)}
+                </span>
+              </div>
+              <div className="p-4">
+                <span className="text-xs text-[var(--text-secondary)] print:text-neutral-600 block">
+                  Net Daily Credit Change
+                </span>
+                <span className="text-base font-semibold text-[var(--text-primary)] print:text-black tabular-nums mt-1 block">
+                  {netUdhaarChange >= 0 ? '+' : ''}
+                  {formatCurrency(netUdhaarChange)}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Signoff Footer */}
+          <div className="pt-6 border-t border-dashed border-[var(--border-strong)] print:border-neutral-400 flex flex-col sm:flex-row items-start sm:items-end justify-between text-xs text-[var(--text-secondary)] print:text-neutral-600 gap-6">
+            <div>
+              <p>
+                Prepared & verified by:{' '}
+                <span className="font-semibold text-[var(--text-primary)] print:text-black">
+                  Rajesh Kumar (Proprietor)
+                </span>
+              </p>
+              <p className="text-[11px] text-[var(--text-muted)] print:text-neutral-500 mt-0.5">
+                Vendora Business Ledger Statement
+              </p>
+            </div>
+            <div className="sm:text-right">
+              <div className="h-8 border-b border-[var(--border-strong)] print:border-neutral-500 w-44 mb-1" />
+              <span className="text-[11px] text-[var(--text-muted)] print:text-neutral-600">
+                Proprietor Signature
+              </span>
+            </div>
+          </div>
+        </Surface>
       )}
     </div>
   );

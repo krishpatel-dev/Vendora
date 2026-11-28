@@ -5,9 +5,9 @@ import { AppProvider } from '@/lib/context/AppContext';
 import { AppShell } from '@/components/layout/AppShell';
 
 export const metadata: Metadata = {
-  title: 'Vendora — AI-Powered Voice-First Business Assistant',
+  title: 'Vendora — Business & Accounting Assistant',
   description:
-    'Smart voice-first business and accounting assistant for Indian retail, grocery and Kirana stores. Manage sales, customer udhaar khata, inventory and OCR bills naturally by speaking.',
+    'Voice-first business and accounting software for Indian Kirana stores and local retailers. Manage sales, customer udhaar khata, inventory, and bills effortlessly.',
   icons: {
     icon: '/favicon.ico'
   }
@@ -21,7 +21,7 @@ export default function RootLayout({
   return (
     <html lang="en" suppressHydrationWarning>
       <body
-        className="font-sans antialiased text-[var(--text-primary)]"
+        className="font-sans antialiased bg-[var(--bg-canvas)] text-[var(--text-primary)]"
         suppressHydrationWarning
       >
         <AuthProvider>
