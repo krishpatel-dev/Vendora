@@ -23,6 +23,7 @@ export async function POST(req: NextRequest) {
       expenses: Array.isArray(rawContext.expenses) ? rawContext.expenses : [],
       transactions: Array.isArray(rawContext.transactions) ? rawContext.transactions : [],
       preferredLanguage: language,
+      conversation: rawContext.conversation || null,
     };
 
     const result = await analyzeCommandWithHybridProviders(text, context, {

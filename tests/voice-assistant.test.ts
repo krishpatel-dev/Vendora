@@ -380,4 +380,32 @@ describe('Vendora Voice-First Hybrid NLU & CRUD Suite (Offline/Zero-API Mode)', 
     const lowRes = await executeStructuredCommand(lowStock.commands[0], 'en');
     assert.ok(lowRes.message.includes('Amul Gold Milk'));
   });
+
+  it('18. Multi-turn conversation preserves pending clarification & resolves follow-ups', async () => {
+    const turn1 = parseTranscriptLocally("remove last 7 day's udhar", getContext());
+    const pendingCmd = turn1.commands[0];
+    assert.equal(pendingCmd.clarification_required, true);
+    assert.ok(pendingCmd.missing_information.includes('customer'));
+
+    // Follow-up A: User names "Ramesh" in same conversation
+    const turn2Customer = parseTranscriptLocally('Ramesh', {
+      ...getContext(),
+      conversation: { pendingCommand: pendingCmd },
+    });
+    assert.equal(turn2Customer.commands[0].action, 'DELETE_TRANSACTION');
+    assert.equal(turn2Customer.commands[0].entities.customer_id, 'cust-ramesh');
+    assert.equal(turn2Customer.commands[0].requires_confirmation, true);
+    await executeStructuredCommand(turn2Customer.commands[0], 'en', 'conv-ramesh-del');
+    assert.equal(repository.getCustomerById('cust-ramesh')?.balance, 0);
+
+    // Follow-up B: User replies "all the customers from last 7 days"
+    const turn2All = parseTranscriptLocally('all the customers from last 7 days', {
+      ...getContext(),
+      conversation: { pendingCommand: pendingCmd },
+    });
+    assert.equal(turn2All.commands[0].action, 'READ_UDHAAR');
+    const allRes = await executeStructuredCommand(turn2All.commands[0], 'en');
+    assert.equal(allRes.success, true);
+    assert.ok(allRes.message.includes('Suresh Sharma'));
+  });
 });

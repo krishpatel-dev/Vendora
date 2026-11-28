@@ -47,39 +47,41 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
 
-      {/* Persistent Voice Assistant Trigger (Distinctive Emerald Pill with Active Listening Indicator) */}
-      <div className="fixed bottom-4 right-4 md:bottom-6 md:right-6 z-30 print:hidden">
-        <button
-          type="button"
-          onClick={() => setIsVoiceOpen(true)}
-          className={`group flex items-center gap-2 md:gap-2.5 h-10 px-3.5 sm:px-4 md:h-12 md:px-5 rounded-full text-white text-xs md:text-sm font-medium shadow-lg border transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] focus-visible:ring-offset-2 cursor-pointer ${
-            isVoiceListening
-              ? 'bg-[var(--error-text)] border-[var(--error-border)] ring-4 ring-[var(--error-bg)]'
-              : 'bg-[var(--brand-primary)] hover:bg-[var(--brand-hover)] border-[var(--brand-border)]'
-          }`}
-          aria-label="Open Vendora Voice Assistant"
-        >
-          {/* Listening / Active Availability Indicator */}
-          <span className="relative flex h-2 w-2 shrink-0">
-            {isVoiceListening && (
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-85" />
-            )}
-            <span
-              className={`relative inline-flex rounded-full h-2 w-2 ${
-                isVoiceListening ? 'bg-white' : 'bg-white/85'
-              }`}
-            />
-          </span>
+      {/* Persistent Voice Assistant Trigger (Hidden on AI Voice Assistant tab itself) */}
+      {!pathname?.startsWith('/assistant') && (
+        <div className="fixed bottom-4 right-4 md:bottom-6 md:right-6 z-30 print:hidden">
+          <button
+            type="button"
+            onClick={() => setIsVoiceOpen(true)}
+            className={`group flex items-center gap-2 md:gap-2.5 h-10 px-3.5 sm:px-4 md:h-12 md:px-5 rounded-full text-white text-xs md:text-sm font-medium shadow-lg border transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] focus-visible:ring-offset-2 cursor-pointer ${
+              isVoiceListening
+                ? 'bg-[var(--error-text)] border-[var(--error-border)] ring-4 ring-[var(--error-bg)]'
+                : 'bg-[var(--brand-primary)] hover:bg-[var(--brand-hover)] border-[var(--brand-border)]'
+            }`}
+            aria-label="Open Vendora Voice Assistant"
+          >
+            {/* Listening / Active Availability Indicator */}
+            <span className="relative flex h-2 w-2 shrink-0">
+              {isVoiceListening && (
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-white opacity-85" />
+              )}
+              <span
+                className={`relative inline-flex rounded-full h-2 w-2 ${
+                  isVoiceListening ? 'bg-white' : 'bg-white/85'
+                }`}
+              />
+            </span>
 
-          <Mic className="w-4 h-4 md:w-5 md:h-5 shrink-0" />
-          <span className="sm:hidden">
-            {isVoiceListening ? 'Listening' : 'Speak'}
-          </span>
-          <span className="hidden sm:inline">
-            {isVoiceListening ? 'Listening...' : 'Voice Assistant'}
-          </span>
-        </button>
-      </div>
+            <Mic className="w-4 h-4 md:w-5 md:h-5 shrink-0" />
+            <span className="sm:hidden">
+              {isVoiceListening ? 'Listening' : 'Speak'}
+            </span>
+            <span className="hidden sm:inline">
+              {isVoiceListening ? 'Listening...' : 'Voice Assistant'}
+            </span>
+          </button>
+        </div>
+      )}
 
       {/* Global Voice Interaction Modal */}
       <VoiceAssistantModal

@@ -3,7 +3,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { AnimatedNumber } from '@/components/ui/AnimatedNumber';
-import { VoiceCommandPanel } from '@/components/assistant/VoiceCommandPanel';
 import {
   Surface,
   Button,
@@ -20,11 +19,7 @@ import {
   AlertTriangle,
   ArrowUpRight,
   Plus,
-  ChevronRight,
-  Clock,
-  CheckCircle2,
-  XCircle,
-  Mic
+  ChevronRight
 } from 'lucide-react';
 import {
   AreaChart,
@@ -42,9 +37,7 @@ export default function DashboardPage() {
   const {
     t,
     formatCurrency,
-    theme,
-    voiceHistory,
-    clearVoiceHistory
+    theme
   } = useApp();
 
   const [dateFilter, setDateFilter] = useState<'today' | 'yesterday' | '7days' | '30days'>('today');
@@ -158,88 +151,8 @@ export default function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      {/* HERO: VOICE COMMAND CENTER (Primary Feature, 30-40% Initial Viewport) */}
-      <VoiceCommandPanel variant="hero" />
-
-      {/* RECENT VOICE ACTIVITY (Actual Executed / Logged Commands Only) */}
-      <Surface className="overflow-hidden">
-        <div className="px-4 sm:px-5 py-3 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)]/40 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <Mic className="w-3.5 h-3.5 text-[var(--brand-primary)]" />
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
-              Recent Voice Activity
-            </h3>
-            {voiceHistory.length > 0 && (
-              <Badge tone="neutral">{voiceHistory.length}</Badge>
-            )}
-          </div>
-          {voiceHistory.length > 0 && (
-            <button
-              type="button"
-              onClick={clearVoiceHistory}
-              className="text-[11px] text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors"
-            >
-              Clear Log
-            </button>
-          )}
-        </div>
-
-        {voiceHistory.length === 0 ? (
-          <div className="px-5 py-4 text-xs text-[var(--text-muted)] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <span>
-              No voice commands run in this session yet. Tap the microphone above or try any suggested phrase to see real-time command logs here.
-            </span>
-          </div>
-        ) : (
-          <div className="divide-y divide-[var(--border-subtle)] max-h-56 overflow-y-auto">
-            {voiceHistory.slice(0, 6).map(item => (
-              <div
-                key={item.id}
-                className="px-4 sm:px-5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs hover:bg-[var(--bg-subtle)]/35 transition-colors"
-              >
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-medium text-[var(--text-primary)]">
-                      &ldquo;{item.command}&rdquo;
-                    </span>
-                    <Badge tone="neutral">{item.intent}</Badge>
-                  </div>
-                  <p className="text-[11px] text-[var(--text-secondary)] truncate">
-                    {item.summary}
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-3 shrink-0">
-                  {item.status === 'completed' ? (
-                    <Badge tone="success">
-                      <CheckCircle2 className="w-3 h-3" />
-                      <span>Completed</span>
-                    </Badge>
-                  ) : item.status === 'awaiting_confirmation' ? (
-                    <Badge tone="warning">
-                      <Clock className="w-3 h-3" />
-                      <span>Pending Confirm</span>
-                    </Badge>
-                  ) : item.status === 'cancelled' ? (
-                    <Badge tone="neutral">Cancelled</Badge>
-                  ) : (
-                    <Badge tone="error">
-                      <XCircle className="w-3 h-3" />
-                      <span>Attention</span>
-                    </Badge>
-                  )}
-                  <span className="text-[11px] text-[var(--text-muted)] tabular-nums">
-                    {item.timestamp}
-                  </span>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </Surface>
-
-      {/* SECONDARY SECTION: LIVE BUSINESS ANALYTICS & LEDGER SNAPSHOT */}
-      <div className="space-y-5 pt-1">
+      {/* LIVE BUSINESS ANALYTICS & LEDGER SNAPSHOT */}
+      <div className="space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h3 className="text-base font-semibold text-[var(--text-primary)] tracking-tight">

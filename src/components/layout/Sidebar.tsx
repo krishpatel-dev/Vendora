@@ -29,8 +29,8 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
   const { t, isOnline, isDemoMode } = useApp();
 
   const navItems = [
-    { name: t.nav.dashboard, href: '/dashboard', icon: LayoutDashboard },
     { name: t.nav.assistant, href: '/assistant', icon: Mic },
+    { name: t.nav.dashboard, href: '/dashboard', icon: LayoutDashboard },
     { name: t.nav.sales, href: '/sales', icon: TrendingUp },
     { name: t.nav.expenses, href: '/expenses', icon: CreditCard },
     { name: t.nav.customers, href: '/customers', icon: Users },
@@ -60,7 +60,7 @@ export function Sidebar({ isOpen, onClose }: SidebarProps) {
       >
         {/* Clean Brand Identity */}
         <div className="h-14 px-4 border-b border-[var(--border-subtle)] flex items-center justify-between">
-          <Link href="/dashboard" onClick={onClose} className="flex items-center gap-2.5 group">
+          <Link href="/assistant" onClick={onClose} className="flex items-center gap-2.5 group">
             <div className="w-8 h-8 rounded-lg bg-[var(--brand-primary)] flex items-center justify-center text-white shrink-0">
               <Store className="w-4 h-4 stroke-[2]" />
             </div>

@@ -11,7 +11,11 @@ import {
   executeStructuredCommand,
   getCommandDiffPreview,
 } from '@/lib/assistant/executor';
-import { parseTranscriptLocally, StoreNluContext } from '@/lib/assistant/nluEngine';
+import {
+  ConversationContext,
+  parseTranscriptLocally,
+  StoreNluContext,
+} from '@/lib/assistant/nluEngine';
 import {
   CommandMatchOption,
   ExtractedCommandEntities,
@@ -41,12 +45,26 @@ export interface CommandCardItem {
   executionResult?: ExecutionResult;
 }
 
-export interface ConversationTurn {
+export interface ConversationMessage {
   id: string;
-  transcript: string;
-  provider: 'local' | 'gemini';
+  role: 'user' | 'assistant';
+  text: string;
   timestamp: string;
-  items: CommandCardItem[];
+  items?: CommandCardItem[];
+}
+
+export interface ConversationSession {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  messages: ConversationMessage[];
+  pendingCommand?: StructuredCommand | null;
+  lastCustomerId?: string | null;
+  lastCustomerName?: string | null;
+  lastProductId?: string | null;
+  lastProductName?: string | null;
+  lastPeriod?: 'today' | 'yesterday' | 'last_7d' | 'last_30d' | 'month' | 'all' | null;
 }
 
 interface BrowserSpeechRecognition {
@@ -67,6 +85,10 @@ type SpeechWindow = Window & {
   webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
   webkitAudioContext?: typeof AudioContext;
 };
+
+const CONVERSATIONS_STORAGE_KEY = 'vendora_voice_conversations_v1';
+const ACTIVE_CONVERSATION_STORAGE_KEY = 'vendora_voice_active_conv_v1';
+const CONVERSATIONS_UPDATED_EVENT = 'vendora-conversations-updated';
 
 const BAR_COUNT = 24;
 const IDLE_BARS = Array.from({ length: BAR_COUNT }, (_, i) => {
@@ -96,6 +118,26 @@ function toLegacyIntent(action: StructuredCommand['action']): IntentType {
   return mapping[action] || 'UNKNOWN';
 }
 
+function loadStoredConversations(): ConversationSession[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = localStorage.getItem(CONVERSATIONS_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as ConversationSession[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveStoredConversations(sessions: ConversationSession[]) {
+  if (typeof window === 'undefined') return;
+  try {
+    localStorage.setItem(CONVERSATIONS_STORAGE_KEY, JSON.stringify(sessions.slice(0, 50)));
+    window.dispatchEvent(new CustomEvent(CONVERSATIONS_UPDATED_EVENT));
+  } catch {
+    // ignore storage quota failures
+  }
+}
+
 export function useVoiceAssistant() {
   const pathname = usePathname();
   const { language, speakText, showToast, setIsVoiceListening, logVoiceActivity } = useApp();
@@ -105,9 +147,9 @@ export function useVoiceAssistant() {
   const [transcript, setTranscript] = useState('');
   const [audioLevels, setAudioLevels] = useState<number[]>(IDLE_BARS);
   const [isTTSActive, setIsTTSActive] = useState(true);
-  const [providerUsed, setProviderUsed] = useState<'local' | 'gemini'>('local');
+  const [conversations, setConversations] = useState<ConversationSession[]>([]);
+  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [commandItems, setCommandItems] = useState<CommandCardItem[]>([]);
-  const [conversationHistory, setConversationHistory] = useState<ConversationTurn[]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
@@ -117,6 +159,23 @@ export function useVoiceAssistant() {
   const analyserRef = useRef<AnalyserNode | null>(null);
   const rafRef = useRef<number | null>(null);
   const isListeningRef = useRef(false);
+
+  // Hydrate conversation threads from localStorage on client mount & keep in sync across components
+  useEffect(() => {
+    const syncFromStorage = () => {
+      const list = loadStoredConversations();
+      setConversations(list);
+      const savedActive = localStorage.getItem(ACTIVE_CONVERSATION_STORAGE_KEY);
+      if (savedActive && list.some((c) => c.id === savedActive)) {
+        setActiveConversationId(savedActive);
+      }
+    };
+    syncFromStorage();
+    window.addEventListener(CONVERSATIONS_UPDATED_EVENT, syncFromStorage);
+    return () => window.removeEventListener(CONVERSATIONS_UPDATED_EVENT, syncFromStorage);
+  }, []);
+
+  const activeConversation = conversations.find((c) => c.id === activeConversationId) || null;
 
   useEffect(() => {
     setIsVoiceListening(voiceState === 'listening');
@@ -191,7 +250,7 @@ export function useVoiceAssistant() {
       };
       rafRef.current = requestAnimationFrame(tick);
     } catch {
-      // Fall back cleanly if OS blocks direct AudioContext stream
+      // Fallback when AudioContext is blocked
     }
   }, []);
 
@@ -201,17 +260,6 @@ export function useVoiceAssistant() {
       recognitionRef.current?.abort();
     };
   }, [stopAudioMeter]);
-
-  const buildStoreContext = useCallback((): StoreNluContext => {
-    return {
-      customers: repository.getCustomers().slice(0, 120),
-      products: repository.getProducts().slice(0, 120),
-      sales: repository.getSales().slice(0, 60),
-      expenses: repository.getExpenses().slice(0, 60),
-      transactions: repository.getCustomerTransactions().slice(0, 100),
-      preferredLanguage: language,
-    };
-  }, [language]);
 
   const recordActivity = useCallback(
     (item: Omit<import('@/types/assistant').VoiceActivityItem, 'id' | 'timestamp'>) => {
@@ -223,6 +271,34 @@ export function useVoiceAssistant() {
     },
     [logVoiceActivity]
   );
+
+  const buildStoreContext = useCallback((): StoreNluContext => {
+    let conversationCtx: ConversationContext | null = null;
+    if (activeConversation) {
+      conversationCtx = {
+        pendingCommand: activeConversation.pendingCommand || null,
+        lastCustomerId: activeConversation.lastCustomerId || null,
+        lastCustomerName: activeConversation.lastCustomerName || null,
+        lastProductId: activeConversation.lastProductId || null,
+        lastProductName: activeConversation.lastProductName || null,
+        lastPeriod: activeConversation.lastPeriod || null,
+        recentTurns: activeConversation.messages.slice(-6).map((m) => ({
+          role: m.role,
+          text: m.text,
+        })),
+      };
+    }
+
+    return {
+      customers: repository.getCustomers().slice(0, 120),
+      products: repository.getProducts().slice(0, 120),
+      sales: repository.getSales().slice(0, 60),
+      expenses: repository.getExpenses().slice(0, 60),
+      transactions: repository.getCustomerTransactions().slice(0, 100),
+      preferredLanguage: language,
+      conversation: conversationCtx,
+    };
+  }, [activeConversation, language]);
 
   const refreshGlobalVoiceState = useCallback((items: CommandCardItem[]) => {
     const hasClarify = items.some((i) => i.status === 'clarification');
@@ -241,12 +317,65 @@ export function useVoiceAssistant() {
     }
   }, []);
 
+  const persistSessionUpdate = useCallback((updater: (prev: ConversationSession[]) => ConversationSession[]) => {
+    setConversations((prev) => {
+      const next = updater(prev);
+      saveStoredConversations(next);
+      return next;
+    });
+  }, []);
+
+  const startNewConversation = useCallback(() => {
+    isListeningRef.current = false;
+    stopAudioMeter();
+    recognitionRef.current?.abort();
+    setActiveConversationId(null);
+    if (typeof window !== 'undefined') {
+      localStorage.removeItem(ACTIVE_CONVERSATION_STORAGE_KEY);
+    }
+    setTranscript('');
+    setCommandItems([]);
+    setErrorMessage(null);
+    setVoiceState('ready');
+  }, [stopAudioMeter]);
+
+  const selectConversation = useCallback(
+    (conversationId: string) => {
+      isListeningRef.current = false;
+      stopAudioMeter();
+      recognitionRef.current?.abort();
+      const target = conversations.find((c) => c.id === conversationId);
+      if (!target) return;
+      setActiveConversationId(conversationId);
+      if (typeof window !== 'undefined') {
+        localStorage.setItem(ACTIVE_CONVERSATION_STORAGE_KEY, conversationId);
+      }
+      setTranscript('');
+      setErrorMessage(null);
+      const lastAssistantMsg = [...target.messages].reverse().find((m) => m.role === 'assistant');
+      const items = lastAssistantMsg?.items || [];
+      setCommandItems(items);
+      refreshGlobalVoiceState(items);
+    },
+    [conversations, refreshGlobalVoiceState, stopAudioMeter]
+  );
+
+  const deleteConversation = useCallback(
+    (conversationId: string) => {
+      persistSessionUpdate((prev) => prev.filter((c) => c.id !== conversationId));
+      if (activeConversationId === conversationId) {
+        startNewConversation();
+      }
+    },
+    [activeConversationId, persistSessionUpdate, startNewConversation]
+  );
+
   const processCommand = useCallback(
     async (text: string) => {
       const cleaned = text.trim();
       if (!cleaned) return;
 
-      setTranscript(cleaned);
+      setTranscript('');
       setErrorMessage(null);
       setVoiceState('understanding');
 
@@ -266,13 +395,11 @@ export function useVoiceAssistant() {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         batch = (await res.json()) as ParsedCommandBatch;
       } catch {
-        // Offline-first resilience: parse deterministically right in the browser!
         batch = parseTranscriptLocally(cleaned, storeCtx);
       }
 
-      setProviderUsed(batch.provider);
-
       const timestampSeed = Date.now();
+      const timeLabel = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       const resolvedItems: CommandCardItem[] = [];
       const spokenMessages: string[] = [];
 
@@ -320,7 +447,6 @@ export function useVoiceAssistant() {
           continue;
         }
 
-        // Read queries & reminders run immediately without mutating DB
         if (!cmd.requires_confirmation && !isMutationAction(cmd.action)) {
           const execRes = await executeStructuredCommand(cmd, language, idempotencyKey);
           resolvedItems.push({
@@ -342,7 +468,6 @@ export function useVoiceAssistant() {
           continue;
         }
 
-        // All mutations ALWAYS stop at confirmation first
         const preview = getCommandDiffPreview(cmd);
         resolvedItems.push({
           id: cardId,
@@ -362,24 +487,116 @@ export function useVoiceAssistant() {
       }
 
       setCommandItems(resolvedItems);
-      setConversationHistory((prev) => [
-        {
-          id: `turn_${timestampSeed}`,
-          transcript: cleaned,
-          provider: batch.provider,
-          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-          items: resolvedItems,
-        },
-        ...prev.slice(0, 19),
-      ]);
-
       refreshGlobalVoiceState(resolvedItems);
+
+      // Update active conversation or create new conversation immediately when user speaks!
+      const userMsg: ConversationMessage = {
+        id: `msg_u_${timestampSeed}`,
+        role: 'user',
+        text: cleaned,
+        timestamp: timeLabel,
+      };
+      const assistantMsg: ConversationMessage = {
+        id: `msg_a_${timestampSeed}`,
+        role: 'assistant',
+        text: spokenMessages.join(' '),
+        timestamp: timeLabel,
+        items: resolvedItems,
+      };
+
+      const clarifyItem = resolvedItems.find((r) => r.status === 'clarification');
+      const primaryEntities = resolvedItems[0]?.command.entities;
+
+      const convId = activeConversationId || `conv_${timestampSeed}`;
+      if (!activeConversationId) {
+        setActiveConversationId(convId);
+        if (typeof window !== 'undefined') {
+          localStorage.setItem(ACTIVE_CONVERSATION_STORAGE_KEY, convId);
+        }
+      }
+
+      persistSessionUpdate((prev) => {
+        const existing = prev.find((c) => c.id === convId);
+        const nowIso = new Date().toISOString();
+        const nextPending = clarifyItem ? clarifyItem.command : null;
+        const nextCustomerId = primaryEntities?.customer_id ?? existing?.lastCustomerId ?? null;
+        const nextCustomerName = primaryEntities?.customer_name ?? existing?.lastCustomerName ?? null;
+        const nextProductId = primaryEntities?.product_id ?? existing?.lastProductId ?? null;
+        const nextProductName = primaryEntities?.product_name ?? existing?.lastProductName ?? null;
+        const nextPeriod = primaryEntities?.period ?? existing?.lastPeriod ?? null;
+
+        if (!existing) {
+          const title = cleaned.length > 44 ? `${cleaned.slice(0, 44)}...` : cleaned;
+          const created: ConversationSession = {
+            id: convId,
+            title,
+            createdAt: nowIso,
+            updatedAt: nowIso,
+            messages: [userMsg, assistantMsg],
+            pendingCommand: nextPending,
+            lastCustomerId: nextCustomerId,
+            lastCustomerName: nextCustomerName,
+            lastProductId: nextProductId,
+            lastProductName: nextProductName,
+            lastPeriod: nextPeriod,
+          };
+          return [created, ...prev];
+        }
+
+        const updated: ConversationSession = {
+          ...existing,
+          updatedAt: nowIso,
+          messages: [...existing.messages, userMsg, assistantMsg],
+          pendingCommand: nextPending,
+          lastCustomerId: nextCustomerId,
+          lastCustomerName: nextCustomerName,
+          lastProductId: nextProductId,
+          lastProductName: nextProductName,
+          lastPeriod: nextPeriod,
+        };
+        return [updated, ...prev.filter((c) => c.id !== convId)];
+      });
 
       if (isTTSActive && spokenMessages.length > 0) {
         speakText(spokenMessages[0]);
       }
     },
-    [buildStoreContext, isTTSActive, language, recordActivity, pathname, refreshGlobalVoiceState, speakText]
+    [
+      activeConversationId,
+      buildStoreContext,
+      isTTSActive,
+      language,
+      pathname,
+      persistSessionUpdate,
+      recordActivity,
+      refreshGlobalVoiceState,
+      speakText,
+    ]
+  );
+
+  const syncCardStateIntoActiveConversation = useCallback(
+    (updatedItem: CommandCardItem, clearPending: boolean) => {
+      if (!activeConversationId) return;
+      persistSessionUpdate((prev) =>
+        prev.map((conv) => {
+          if (conv.id !== activeConversationId) return conv;
+          return {
+            ...conv,
+            updatedAt: new Date().toISOString(),
+            pendingCommand: clearPending ? null : conv.pendingCommand,
+            messages: conv.messages.map((msg) =>
+              msg.items
+                ? {
+                    ...msg,
+                    items: msg.items.map((it) => (it.id === updatedItem.id ? updatedItem : it)),
+                  }
+                : msg
+            ),
+          };
+        })
+      );
+    },
+    [activeConversationId, persistSessionUpdate]
   );
 
   const startListening = useCallback(() => {
@@ -403,7 +620,6 @@ export function useVoiceAssistant() {
     transcriptRef.current = '';
     setTranscript('');
     setErrorMessage(null);
-    setCommandItems([]);
 
     recognition.onstart = () => {
       isListeningRef.current = true;
@@ -467,82 +683,94 @@ export function useVoiceAssistant() {
     recognitionRef.current?.stop();
   }, [stopAudioMeter]);
 
+  const findCardById = useCallback(
+    (cardId: string): CommandCardItem | undefined => {
+      const inCurrent = commandItems.find((i) => i.id === cardId);
+      if (inCurrent) return inCurrent;
+      if (!activeConversation) return undefined;
+      for (const msg of activeConversation.messages) {
+        const hit = msg.items?.find((i) => i.id === cardId);
+        if (hit) return hit;
+      }
+      return undefined;
+    },
+    [activeConversation, commandItems]
+  );
+
   const updateItemEntity = useCallback(
     (cardId: string, field: keyof ExtractedCommandEntities, value: string | number | null) => {
-      setCommandItems((prev) =>
-        prev.map((item) => {
-          if (item.id !== cardId) return item;
-          const updatedCmd: StructuredCommand = {
-            ...item.command,
-            entities: {
-              ...item.command.entities,
-              [field]: value,
-            },
-          };
-          return {
-            ...item,
-            command: updatedCmd,
-            preview: getCommandDiffPreview(updatedCmd),
-          };
-        })
-      );
+      const target = findCardById(cardId);
+      if (!target) return;
+      const updatedCmd: StructuredCommand = {
+        ...target.command,
+        entities: {
+          ...target.command.entities,
+          [field]: value,
+        },
+      };
+      const updatedItem: CommandCardItem = {
+        ...target,
+        command: updatedCmd,
+        preview: getCommandDiffPreview(updatedCmd),
+      };
+      setCommandItems((prev) => prev.map((it) => (it.id === cardId ? updatedItem : it)));
+      syncCardStateIntoActiveConversation(updatedItem, false);
     },
-    []
+    [findCardById, syncCardStateIntoActiveConversation]
   );
 
   const selectClarificationOption = useCallback(
     (cardId: string, option: CommandMatchOption) => {
+      const target = findCardById(cardId);
+      if (!target) return;
+      const nextAction = option.actionOverride || target.command.action;
+      const patchedEntities: ExtractedCommandEntities = {
+        ...target.command.entities,
+        ...(option.entitiesPatch || {}),
+      };
+      const updatedCmd: StructuredCommand = {
+        ...target.command,
+        action: nextAction === 'CLARIFY' ? 'CREATE_REPAYMENT' : nextAction,
+        entities: patchedEntities,
+        clarification_required: false,
+        requires_confirmation: true,
+        missing_information: [],
+        clarification_options: [],
+      };
+      const updatedItem: CommandCardItem = {
+        ...target,
+        command: updatedCmd,
+        status: 'pending_confirmation',
+        preview: getCommandDiffPreview(updatedCmd),
+      };
       setCommandItems((prev) => {
-        const next = prev.map((item) => {
-          if (item.id !== cardId) return item;
-          const nextAction = option.actionOverride || item.command.action;
-          const patchedEntities: ExtractedCommandEntities = {
-            ...item.command.entities,
-            ...(option.entitiesPatch || {}),
-          };
-          const updatedCmd: StructuredCommand = {
-            ...item.command,
-            action: nextAction === 'CLARIFY' ? 'CREATE_REPAYMENT' : nextAction,
-            entities: patchedEntities,
-            clarification_required: false,
-            requires_confirmation: true,
-            missing_information: [],
-            clarification_options: [],
-          };
-          return {
-            ...item,
-            command: updatedCmd,
-            status: 'pending_confirmation' as const,
-            preview: getCommandDiffPreview(updatedCmd),
-          };
-        });
+        const next = prev.map((it) => (it.id === cardId ? updatedItem : it));
         refreshGlobalVoiceState(next);
         return next;
       });
+      syncCardStateIntoActiveConversation(updatedItem, true);
     },
-    [refreshGlobalVoiceState]
+    [findCardById, refreshGlobalVoiceState, syncCardStateIntoActiveConversation]
   );
 
   const confirmItem = useCallback(
     async (cardId: string) => {
-      const target = commandItems.find((i) => i.id === cardId);
+      const target = findCardById(cardId);
       if (!target || target.status !== 'pending_confirmation') return;
 
       const execRes = await executeStructuredCommand(target.command, language, target.idempotencyKey);
+      const updatedItem: CommandCardItem = {
+        ...target,
+        status: execRes.success ? 'confirmed' : 'error',
+        executionResult: execRes,
+      };
 
       setCommandItems((prev) => {
-        const next = prev.map((item) =>
-          item.id === cardId
-            ? {
-                ...item,
-                status: execRes.success ? ('confirmed' as const) : ('error' as const),
-                executionResult: execRes,
-              }
-            : item
-        );
+        const next = prev.map((it) => (it.id === cardId ? updatedItem : it));
         refreshGlobalVoiceState(next);
         return next;
       });
+      syncCardStateIntoActiveConversation(updatedItem, true);
 
       if (execRes.success) {
         if (!execRes.deduplicated) {
@@ -551,7 +779,7 @@ export function useVoiceAssistant() {
         showToast(execRes.message, 'success');
         if (isTTSActive) speakText(execRes.message);
         recordActivity({
-          command: target.command.clause || transcript,
+          command: target.command.clause,
           intent: toLegacyIntent(target.command.action),
           summary: execRes.message,
           status: 'completed',
@@ -561,7 +789,7 @@ export function useVoiceAssistant() {
         showToast(execRes.message, 'error');
         if (isTTSActive) speakText(execRes.message);
         recordActivity({
-          command: target.command.clause || transcript,
+          command: target.command.clause,
           intent: toLegacyIntent(target.command.action),
           summary: execRes.message,
           status: 'error',
@@ -570,15 +798,15 @@ export function useVoiceAssistant() {
       }
     },
     [
-      commandItems,
+      findCardById,
       isTTSActive,
       language,
-      recordActivity,
       pathname,
+      recordActivity,
       refreshGlobalVoiceState,
       showToast,
       speakText,
-      transcript,
+      syncCardStateIntoActiveConversation,
     ]
   );
 
@@ -591,37 +819,27 @@ export function useVoiceAssistant() {
 
   const cancelItem = useCallback(
     (cardId: string) => {
-      const target = commandItems.find((i) => i.id === cardId);
+      const target = findCardById(cardId);
+      if (!target) return;
+      const updatedItem: CommandCardItem = { ...target, status: 'cancelled' };
       setCommandItems((prev) => {
-        const next = prev.map((item) =>
-          item.id === cardId ? { ...item, status: 'cancelled' as const } : item
-        );
+        const next = prev.map((it) => (it.id === cardId ? updatedItem : it));
         refreshGlobalVoiceState(next);
         return next;
       });
-      if (target) {
-        recordActivity({
-          command: target.command.clause || transcript,
-          intent: toLegacyIntent(target.command.action),
-          summary: `Cancelled: ${target.preview.title}`,
-          status: 'cancelled',
-          page: pathname,
-        });
-      }
+      syncCardStateIntoActiveConversation(updatedItem, true);
+
+      recordActivity({
+        command: target.command.clause,
+        intent: toLegacyIntent(target.command.action),
+        summary: `Cancelled: ${target.preview.title}`,
+        status: 'cancelled',
+        page: pathname,
+      });
       showToast('Action cancelled — no records changed.', 'info');
     },
-    [commandItems, recordActivity, pathname, refreshGlobalVoiceState, showToast, transcript]
+    [findCardById, pathname, recordActivity, refreshGlobalVoiceState, showToast, syncCardStateIntoActiveConversation]
   );
-
-  const resetAssistant = useCallback(() => {
-    isListeningRef.current = false;
-    stopAudioMeter();
-    recognitionRef.current?.abort();
-    setVoiceState('ready');
-    setTranscript('');
-    setCommandItems([]);
-    setErrorMessage(null);
-  }, [stopAudioMeter]);
 
   return {
     voiceState,
@@ -631,9 +849,10 @@ export function useVoiceAssistant() {
     audioLevels,
     isTTSActive,
     setIsTTSActive,
-    providerUsed,
+    conversations,
+    activeConversation,
+    activeConversationId,
     commandItems,
-    conversationHistory,
     errorMessage,
     startListening,
     stopListening,
@@ -643,6 +862,8 @@ export function useVoiceAssistant() {
     confirmItem,
     confirmAllPending,
     cancelItem,
-    resetAssistant,
+    startNewConversation,
+    selectConversation,
+    deleteConversation,
   };
 }

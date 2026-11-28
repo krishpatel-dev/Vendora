@@ -503,9 +503,43 @@ export async function executeStructuredCommand(
           const period = e.period || 'last_7d';
           const now = Date.now();
           const daysMs = period === 'today' ? 86400000 : period === 'last_30d' ? 30 * 86400000 : 7 * 86400000;
-          const repayments = repository
+          const periodTxs = repository
             .getCustomerTransactions()
-            .filter((t) => t.type === 'repayment' && now - new Date(t.created_at).getTime() <= daysMs);
+            .filter((t) => now - new Date(t.created_at).getTime() <= daysMs);
+
+          if (e.notes === 'LIST_PERIOD_CUSTOMERS') {
+            const grouped = new Map<string, { credit: number; repaid: number; balance: number }>();
+            for (const tx of periodTxs) {
+              const name = tx.customer_name || 'Customer';
+              const entry = grouped.get(name) || { credit: 0, repaid: 0, balance: 0 };
+              if (tx.type === 'credit') entry.credit += Number(tx.amount);
+              else if (tx.type === 'repayment') entry.repaid += Number(tx.amount);
+              grouped.set(name, entry);
+            }
+            if (grouped.size === 0) {
+              result = {
+                success: true,
+                message: `No customer udhaar activity was recorded in ${getPeriodLabel(period)}.`,
+              };
+            } else {
+              const summaryList = Array.from(grouped.entries())
+                .slice(0, 8)
+                .map(([name, info]) => {
+                  const cust = repository.findCustomersByName(name).exactMatch;
+                  const bal = cust ? Number(cust.balance || 0) : Math.max(0, info.credit - info.repaid);
+                  return `${name} (Taken: ${fmtInr(info.credit)}, Paid: ${fmtInr(info.repaid)}, Current Bal: ${fmtInr(bal)})`;
+                })
+                .join('; ');
+              result = {
+                success: true,
+                message: `Customers active in ${getPeriodLabel(period)} (${grouped.size}): ${summaryList}.`,
+                data: periodTxs,
+              };
+            }
+            break;
+          }
+
+          const repayments = periodTxs.filter((t) => t.type === 'repayment');
           if (repayments.length === 0) {
             result = { success: true, message: `No customer repayments were recorded in ${getPeriodLabel(period)}.` };
           } else {

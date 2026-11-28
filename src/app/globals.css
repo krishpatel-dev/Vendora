@@ -48,6 +48,13 @@
   --color-success: var(--ok-text);
   --color-warning: var(--warn-text);
   --color-error: var(--error-text);
+  --accent: var(--brand-primary);
+  --accent-strong: var(--brand-hover);
+  --accent-soft: var(--brand-soft);
+  --warning: var(--warn-text);
+  --warning-soft: var(--warn-bg);
+  --danger: var(--error-text);
+  --danger-soft: var(--error-bg);
 }
 
 .dark {
@@ -96,6 +103,13 @@
   --color-success: var(--ok-text);
   --color-warning: var(--warn-text);
   --color-error: var(--error-text);
+  --accent: var(--brand-primary);
+  --accent-strong: var(--brand-hover);
+  --accent-soft: var(--brand-soft);
+  --warning: var(--warn-text);
+  --warning-soft: var(--warn-bg);
+  --danger: var(--error-text);
+  --danger-soft: var(--error-bg);
 }
 
 html {

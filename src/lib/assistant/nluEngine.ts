@@ -11,6 +11,16 @@ import {
   isMutationAction,
 } from './commandSchema';
 
+export interface ConversationContext {
+  pendingCommand?: StructuredCommand | null;
+  lastCustomerId?: string | null;
+  lastCustomerName?: string | null;
+  lastProductId?: string | null;
+  lastProductName?: string | null;
+  lastPeriod?: 'today' | 'yesterday' | 'last_7d' | 'last_30d' | 'month' | 'all' | null;
+  recentTurns?: Array<{ role: 'user' | 'assistant'; text: string }>;
+}
+
 export interface StoreNluContext {
   customers: Customer[];
   products: Product[];
@@ -18,6 +28,7 @@ export interface StoreNluContext {
   expenses: Expense[];
   transactions?: CustomerTransaction[];
   preferredLanguage?: 'en' | 'hi' | 'gu';
+  conversation?: ConversationContext | null;
 }
 
 function getLocalDateStr(date: Date = new Date()): string {
@@ -1365,14 +1376,18 @@ function parseSingleClause(clause: string, index: number, context: StoreNluConte
       );
     }
 
-    // READ udhaar queries
+    // READ udhaar queries (including "all the customers from last 7 days")
+    const asksCustomerListInPeriod = /\b(all\s+(?:the\s+)?customers?|sabhi\s+customers?|kaun\s+kaun|customer\s+list)\b/.test(
+      lower
+    );
     if (
-      (isQueryCue || /\b(who\s+paid|highest\s+debtor|sabse\s+zyada|kitna\s+udha?ar|total\s+udha?ar|pending)\b/.test(lower)) &&
-      !/\b(add|diya|diye|wapas|aa\s*gaye|khatam|poora|zero|chuka|minus|delete|update)\b/.test(lower)
+      asksCustomerListInPeriod ||
+      ((isQueryCue || /\b(who\s+paid|highest\s+debtor|sabse\s+zyada|kitna\s+udha?ar|total\s+udha?ar|pending)\b/.test(lower)) &&
+        !/\b(add|diya|diye|wapas|aa\s*gaye|khatam|poora|zero|chuka|minus|delete|remove|update)\b/.test(lower))
     ) {
       const focus = /\b(highest|sabse\s+zyada|top|max)\b/.test(lower)
         ? 'highest_debtor'
-        : /\b(who\s+paid|kisne\s+diye|kisne\s+bhara|repayment)\b/.test(lower)
+        : /\b(who\s+paid|kisne\s+diye|kisne\s+bhara|repayment)\b/.test(lower) || asksCustomerListInPeriod
         ? 'recent_payers'
         : customerRes.matchedCustomer
         ? 'balance'
@@ -1390,6 +1405,7 @@ function parseSingleClause(clause: string, index: number, context: StoreNluConte
           period: period || (focus === 'recent_payers' ? 'last_7d' : null),
           date,
           query_focus: focus,
+          notes: asksCustomerListInPeriod ? 'LIST_PERIOD_CUSTOMERS' : null,
         },
         {
           requires_confirmation: false,
@@ -1450,7 +1466,50 @@ function parseSingleClause(clause: string, index: number, context: StoreNluConte
       );
     }
 
-    if (isDeleteCue && /\b(transaction|entry|udhaar|udhar|repayment|credit)\b/.test(lower)) {
+    if ((isDeleteCue || /\bclear\b/.test(lower)) && /\b(transaction|entry|udhaar|udhar|repayment|credit)\b/.test(lower)) {
+      if (!customerRes.matchedCustomer && (!isLastCue || period)) {
+        const periodCustomers = context.customers
+          .filter((c) => !c.archived && Number(c.balance || 0) > 0)
+          .slice(0, 4);
+        const periodText =
+          period === 'last_7d'
+            ? ' from the last 7 days'
+            : period === 'yesterday'
+            ? ' from yesterday'
+            : period === 'today'
+            ? ' from today'
+            : '';
+        return makeCommand(
+          index,
+          clause,
+          'customers',
+          'DELETE_TRANSACTION',
+          language,
+          {
+            period: period || null,
+            date,
+          },
+          {
+            clarification_required: true,
+            missing_information: ['customer'],
+            clarification_options: periodCustomers.map((c) => ({
+              id: c.id,
+              label: c.name,
+              sublabel: `Pending Udhaar: ₹${Number(c.balance || 0).toLocaleString('en-IN')}`,
+              actionOverride: 'CREATE_REPAYMENT',
+              entitiesPatch: {
+                customer_id: c.id,
+                customer_name: c.name,
+                amount: Number(c.balance || 0),
+                payment_method: 'cash',
+                notes: `Settled udhaar${periodText}`,
+              },
+            })),
+            spoken_response: `Which customer's udhaar${periodText} would you like to clear or remove?`,
+          }
+        );
+      }
+
       const txs = (context.transactions || []).filter((t) =>
         customerRes.matchedCustomer ? t.customer_id === customerRes.matchedCustomer.id && !t.archived : !t.archived
       );
@@ -2132,9 +2191,287 @@ function parseSingleClause(clause: string, index: number, context: StoreNluConte
 }
 
 /**
+ * Resolves multi-turn follow-up answers inside an ongoing conversation when the previous turn
+ * requested clarification or referenced an entity (ChatGPT/Gemini-style context retention).
+ */
+function resolveFollowUpWithConversation(
+  transcript: string,
+  context: StoreNluContext
+): StructuredCommand | null {
+  const conv = context.conversation;
+  if (!conv) return null;
+
+  const trimmed = transcript.trim();
+  const normalized = normalizeSpokenNumbers(trimmed);
+  const lower = normalized.toLowerCase();
+  const language = detectLanguage(trimmed, context.preferredLanguage || 'en');
+  const phone = extractPhone(normalized);
+  const { date, period, scrubbedForNumbers } = extractDateAndPeriod(normalized);
+  const nums = extractAmountsAndQuantities(scrubbedForNumbers, phone);
+
+  const pending = conv.pendingCommand;
+  if (pending && pending.clarification_required) {
+    const missing = pending.missing_information || [];
+
+    // 1. Disambiguating or supplying missing customer
+    if (
+      missing.includes('customer') ||
+      missing.includes('customer_match') ||
+      missing.includes('customer_disambiguation')
+    ) {
+      // User wants to see/address all customers in the pending period (e.g. "all the customers from last 7 days")
+      if (/\b(all|all\s+of\s+them|everyone|sab|sabhi)\b/.test(lower) && /\b(customer|customers|udhaar|udhar|days?|din)\b/.test(lower) || /^(all|all\s+the\s+customers?|sabhi?)$/i.test(lower)) {
+        const activePeriod = period || pending.entities.period || 'last_7d';
+        return makeCommand(
+          0,
+          trimmed,
+          'customers',
+          'READ_UDHAAR',
+          language,
+          {
+            period: activePeriod,
+            query_focus: 'recent_payers',
+            notes: 'LIST_PERIOD_CUSTOMERS',
+          },
+          {
+            requires_confirmation: false,
+            spoken_response: `Listing customers with udhaar activity for ${activePeriod === 'last_7d' ? 'the last 7 days' : activePeriod}...`,
+          }
+        );
+      }
+
+      // User confirms auto-creating an unknown customer
+      if (
+        missing.includes('customer_match') &&
+        pending.entities.customer_name &&
+        /\b(yes|haan|ha|ok|create|add|naya|new)\b/.test(lower)
+      ) {
+        return makeCommand(
+          0,
+          trimmed,
+          pending.module,
+          pending.action,
+          language,
+          {
+            ...pending.entities,
+            notes: 'AUTO_CREATE_CUSTOMER',
+          },
+          {
+            spoken_response: `Create new customer "${pending.entities.customer_name}" and record ₹${pending.entities.amount || ''}?`,
+          }
+        );
+      }
+
+      const custRes = resolveCustomerFromContext(normalized, context.customers, true);
+      if (custRes.matchedCustomer) {
+        const cust = custRes.matchedCustomer;
+        // If prior intent was removing/clearing udhaar from a customer, look up latest tx or full balance!
+        if (pending.action === 'DELETE_TRANSACTION') {
+          const periodTag = pending.entities.period;
+          const txs = (context.transactions || []).filter((t) => {
+            if (t.customer_id !== cust.id || t.archived) return false;
+            if (periodTag === 'last_7d') {
+              return Date.now() - new Date(t.created_at).getTime() <= 7 * 86400000;
+            }
+            return true;
+          });
+          const latestTx = txs[0];
+          const bal = Number(cust.balance || 0);
+          if (latestTx) {
+            return makeCommand(
+              0,
+              trimmed,
+              'customers',
+              'DELETE_TRANSACTION',
+              language,
+              {
+                customer_id: cust.id,
+                customer_name: cust.name,
+                target_record_id: latestTx.id,
+                target_label: `${latestTx.type.toUpperCase()} ₹${latestTx.amount} (${cust.name})`,
+                amount: latestTx.amount,
+              },
+              {
+                spoken_response: `Remove ${cust.name}'s ${latestTx.type} entry of ₹${latestTx.amount.toLocaleString('en-IN')}?`,
+                preview_summary: `Reverse ₹${latestTx.amount.toLocaleString('en-IN')} ${latestTx.type} for ${cust.name}`,
+              }
+            );
+          }
+          if (bal > 0) {
+            return makeCommand(
+              0,
+              trimmed,
+              'customers',
+              'CREATE_REPAYMENT',
+              language,
+              {
+                customer_id: cust.id,
+                customer_name: cust.name,
+                amount: bal,
+                payment_method: 'cash',
+                notes: 'Full udhaar clear via follow-up',
+              },
+              {
+                spoken_response: `Clear ${cust.name}'s pending udhaar of ₹${bal.toLocaleString('en-IN')}?`,
+              }
+            );
+          }
+          return makeCommand(
+            0,
+            trimmed,
+            'customers',
+            'READ_UDHAAR',
+            language,
+            { customer_id: cust.id, customer_name: cust.name, query_focus: 'balance' },
+            {
+              requires_confirmation: false,
+              spoken_response: `${cust.name} has ₹0 pending udhaar${periodTag ? ' in that timeframe' : ''}.`,
+            }
+          );
+        }
+
+        // Complete pending CREATE_CREDIT / CREATE_REPAYMENT / CREATE_SALE
+        const amt = nums.explicitAmount ?? pending.entities.amount;
+        if (!amt) {
+          return makeCommand(
+            0,
+            trimmed,
+            pending.module,
+            pending.action,
+            language,
+            { ...pending.entities, customer_id: cust.id, customer_name: cust.name },
+            {
+              clarification_required: true,
+              missing_information: ['amount'],
+              spoken_response: `How much amount for ${cust.name}?`,
+            }
+          );
+        }
+        return makeCommand(
+          0,
+          trimmed,
+          pending.module,
+          pending.action,
+          language,
+          { ...pending.entities, customer_id: cust.id, customer_name: cust.name, amount: amt },
+          {
+            spoken_response: `Confirm ${pending.action.replace(/_/g, ' ').toLowerCase()} of ₹${amt} for ${cust.name}?`,
+          }
+        );
+      }
+    }
+
+    // 2. Supplying missing amount (e.g., user just says "500" or "500 cash")
+    if (missing.includes('amount') && nums.explicitAmount && nums.explicitAmount > 0) {
+      const nextMethod = extractPaymentMethod(normalized) || pending.entities.payment_method || null;
+      return makeCommand(
+        0,
+        trimmed,
+        pending.module,
+        pending.action === 'CLARIFY' ? 'CREATE_CREDIT' : pending.action,
+        language,
+        {
+          ...pending.entities,
+          amount: nums.explicitAmount,
+          payment_method: nextMethod,
+        },
+        {
+          spoken_response: `Confirm ₹${nums.explicitAmount.toLocaleString('en-IN')}${
+            pending.entities.customer_name ? ` for ${pending.entities.customer_name}` : ''
+          }?`,
+        }
+      );
+    }
+
+    // 3. Supplying missing quantity
+    if (missing.includes('quantity') && (nums.explicitQuantity || nums.explicitAmount)) {
+      const qty = nums.explicitQuantity ?? nums.explicitAmount!;
+      return makeCommand(
+        0,
+        trimmed,
+        'inventory',
+        pending.action,
+        language,
+        { ...pending.entities, quantity: qty, unit: nums.unit || pending.entities.unit },
+        {
+          spoken_response: `Confirm updating ${pending.entities.product_name || 'product'} by ${qty}?`,
+        }
+      );
+    }
+
+    // 4. Resolving "minus karo" ambiguity ("repayment" vs "correction")
+    if (missing.includes('transaction_intent')) {
+      if (/\b(repay|repayment|paid|payment|wapas|aa\s*gaya|cash|upi|first|option\s*1)\b/.test(lower)) {
+        return makeCommand(
+          0,
+          trimmed,
+          'customers',
+          'CREATE_REPAYMENT',
+          language,
+          { ...pending.entities, payment_method: extractPaymentMethod(normalized) === 'upi' ? 'upi' : 'cash' },
+          {
+            spoken_response: `Record ₹${pending.entities.amount || ''} repayment from ${pending.entities.customer_name || 'customer'}?`,
+          }
+        );
+      }
+      if (/\b(correct|correction|mistake|galat|entry|edit|reverse|second|option\s*2)\b/.test(lower)) {
+        const opt = pending.clarification_options.find((o) => o.actionOverride === 'UPDATE_TRANSACTION');
+        return makeCommand(
+          0,
+          trimmed,
+          'customers',
+          'UPDATE_TRANSACTION',
+          language,
+          { ...pending.entities, ...(opt?.entitiesPatch || {}) },
+          {
+            spoken_response: `Correct ${pending.entities.customer_name || 'customer'}'s previous credit entry by -₹${pending.entities.amount || ''}?`,
+          }
+        );
+      }
+    }
+  }
+
+  // Conversational pronoun continuation when lastCustomerName is present in chat history
+  if (
+    conv.lastCustomerName &&
+    /\b(his|her|him|their|them|uska|uski|uske|unka|unki|unke)\b/.test(lower)
+  ) {
+    const substituted = trimmed.replace(
+      /\b(his|her|him|their|them|uska|uski|uske|unka|unki|unke)\b/gi,
+      conv.lastCustomerName
+    );
+    return parseSingleClause(substituted, 0, { ...context, conversation: null });
+  }
+
+  // Handle reminder/clear follow-up without repeating name
+  if (
+    conv.lastCustomerId &&
+    conv.lastCustomerName &&
+    /\b(send\s+reminder|whatsapp\s+reminder|reminder\s+bhejo|clear\s+(?:udhaar|udhar|balance)|khatam\s+karo)\b/.test(lower) &&
+    !resolveCustomerFromContext(normalized, context.customers, false).matchedCustomer
+  ) {
+    return parseSingleClause(`${conv.lastCustomerName} ${trimmed}`, 0, { ...context, conversation: null });
+  }
+
+  // Also avoid unused variable warnings if date extracted without period
+  void date;
+  return null;
+}
+
+/**
  * Main Local Hybrid NLU Entry Point (Layers 1, 2, 4). Works 100% deterministically with zero external API keys.
  */
 export function parseTranscriptLocally(transcript: string, context: StoreNluContext): ParsedCommandBatch {
+  const followUpCmd = resolveFollowUpWithConversation(transcript, context);
+  if (followUpCmd) {
+    return {
+      raw_transcript: transcript,
+      provider: 'local',
+      fallback_reason: null,
+      commands: [followUpCmd],
+    };
+  }
+
   const clauses = splitClauses(transcript);
   const commands = clauses.map((clause, idx) => parseSingleClause(clause, idx, context));
   return {
