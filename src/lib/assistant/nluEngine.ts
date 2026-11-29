@@ -2436,8 +2436,7 @@ function resolveFollowUpWithConversation(
   const lower = normalized.toLowerCase();
   const language = detectLanguage(trimmed, context.preferredLanguage || 'en');
   const phone = extractPhone(normalized);
-  const { date, period, durationNumber, durationUnit, exceedsHorizon, scrubbedForNumbers } =
-    extractDateAndPeriod(normalized);
+  const { date, period, scrubbedForNumbers } = extractDateAndPeriod(normalized);
   const nums = extractAmountsAndQuantities(scrubbedForNumbers, phone);
 
   const pending = conv.pendingCommand;

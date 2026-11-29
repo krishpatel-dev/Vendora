@@ -10,9 +10,11 @@ import {
   ExecutionResult,
   executeStructuredCommand,
   getCommandDiffPreview,
+  notifyStoreDataUpdated,
 } from '@/lib/assistant/executor';
 import {
   ConversationContext,
+  detectLanguage,
   parseTranscriptLocally,
   StoreNluContext,
 } from '@/lib/assistant/nluEngine';
@@ -24,6 +26,7 @@ import {
   ParsedCommandBatch,
   StructuredCommand,
 } from '@/lib/assistant/commandSchema';
+import { audioCues } from '@/lib/assistant/audioCues';
 import { IntentType } from '@/types/assistant';
 
 export type VoiceState =
@@ -51,7 +54,17 @@ export interface ConversationMessage {
   role: 'user' | 'assistant';
   text: string;
   timestamp: string;
+  detectedLanguage?: string;
   items?: CommandCardItem[];
+}
+
+export interface UndoableAction {
+  id: string;
+  cardId: string;
+  label: string;
+  action: StructuredCommand['action'];
+  command: StructuredCommand;
+  recordData: unknown;
 }
 
 export interface ConversationSession {
@@ -148,11 +161,16 @@ export function useVoiceAssistant() {
   const [transcript, setTranscript] = useState('');
   const [audioLevels, setAudioLevels] = useState<number[]>(IDLE_BARS);
   const [isTTSActive, setIsTTSActive] = useState(true);
+  const [isSoundMuted, setIsSoundMuted] = useState(false);
+  const [isHandsFree, setIsHandsFree] = useState(false);
+  const [undoableAction, setUndoableAction] = useState<UndoableAction | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string>('Just now');
   const [conversations, setConversations] = useState<ConversationSession[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
   const [commandItems, setCommandItems] = useState<CommandCardItem[]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
+  const undoTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const transcriptRef = useRef('');
   const streamRef = useRef<MediaStream | null>(null);
@@ -440,12 +458,15 @@ export function useVoiceAssistant() {
     (cardId: string, field: keyof ExtractedCommandEntities, value: string | number | null) => {
       const target = findCardById(cardId);
       if (!target) return;
+      const updatedEntities: ExtractedCommandEntities = {
+        ...target.command.entities,
+        [field]: value,
+        ...(field === 'customer_name' ? { customer_id: null } : {}),
+        ...(field === 'product_name' ? { product_id: null } : {}),
+      };
       const updatedCmd: StructuredCommand = {
         ...target.command,
-        entities: {
-          ...target.command.entities,
-          [field]: value,
-        },
+        entities: updatedEntities,
       };
       const updatedItem: CommandCardItem = {
         ...target,
@@ -495,6 +516,64 @@ export function useVoiceAssistant() {
     [findCardById, isTTSActive, refreshGlobalVoiceState, speakText, syncCardStateIntoActiveConversation]
   );
 
+  useEffect(() => {
+    audioCues.setMuted(isSoundMuted);
+  }, [isSoundMuted]);
+
+  const dismissUndo = useCallback(() => {
+    if (undoTimerRef.current) {
+      clearTimeout(undoTimerRef.current);
+      undoTimerRef.current = null;
+    }
+    setUndoableAction(null);
+  }, []);
+
+  const undoLastConfirmed = useCallback(() => {
+    if (!undoableAction) return;
+    const { action, recordData, command, cardId } = undoableAction;
+    const rec = recordData as Record<string, unknown> | null;
+
+    let reversed = false;
+    if (action === 'CREATE_SALE' && rec?.id) {
+      repository.deleteSale(String(rec.id), 'Undone via 5-second Voice Undo');
+      reversed = true;
+    } else if ((action === 'CREATE_CREDIT' || action === 'CREATE_REPAYMENT') && rec?.id) {
+      repository.deleteCustomerTransaction(String(rec.id), 'Undone via 5-second Voice Undo');
+      reversed = true;
+    } else if (action === 'CREATE_EXPENSE' && rec?.id) {
+      repository.deleteExpense(String(rec.id), 'Undone via 5-second Voice Undo');
+      reversed = true;
+    } else if ((action === 'ADD_STOCK' || action === 'REDUCE_STOCK') && rec?.id) {
+      const qty = Number(command.entities.quantity || 0);
+      if (qty > 0) {
+        repository.updateStock(
+          String(rec.id),
+          action === 'ADD_STOCK' ? -qty : qty,
+          'Undone via 5-second Voice Undo',
+          'adjustment'
+        );
+        reversed = true;
+      }
+    }
+
+    if (reversed) {
+      notifyStoreDataUpdated();
+      const target = findCardById(cardId);
+      if (target) {
+        const reverted: CommandCardItem = { ...target, status: 'cancelled' };
+        setCommandItems((prev) => prev.map((it) => (it.id === cardId ? reverted : it)));
+        syncCardStateIntoActiveConversation(reverted, true);
+      }
+      setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+      showToast('Action undone — store ledger restored.', 'info');
+      if (isTTSActive) speakText('Action undone.');
+    } else {
+      showToast('Could not undo this operation automatically.', 'error');
+    }
+
+    dismissUndo();
+  }, [dismissUndo, findCardById, isTTSActive, showToast, speakText, syncCardStateIntoActiveConversation, undoableAction]);
+
   const confirmItem = useCallback(
     async (cardId: string) => {
       const target = findCardById(cardId);
@@ -515,8 +594,24 @@ export function useVoiceAssistant() {
       syncCardStateIntoActiveConversation(updatedItem, true);
 
       if (execRes.success) {
+        audioCues.playSuccess();
+        setLastSyncedAt(new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
         if (!execRes.deduplicated) {
           confetti({ particleCount: 40, spread: 50, origin: { y: 0.72 } });
+          if (['CREATE_SALE', 'CREATE_CREDIT', 'CREATE_REPAYMENT', 'CREATE_EXPENSE', 'ADD_STOCK', 'REDUCE_STOCK'].includes(target.command.action)) {
+            if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+            setUndoableAction({
+              id: `undo_${Date.now()}`,
+              cardId,
+              label: target.preview.title,
+              action: target.command.action,
+              command: target.command,
+              recordData: execRes.data,
+            });
+            undoTimerRef.current = setTimeout(() => {
+              setUndoableAction(null);
+            }, 5000);
+          }
         }
         showToast(execRes.message, 'success');
         if (isTTSActive) speakText(execRes.message);
@@ -740,6 +835,7 @@ export function useVoiceAssistant() {
         role: 'user',
         text: cleaned,
         timestamp: timeLabel,
+        detectedLanguage: resolvedItems[0]?.command.detected_language || detectLanguage(cleaned, language),
       };
       const assistantMsg: ConversationMessage = {
         id: `msg_a_${timestampSeed}`,
@@ -853,6 +949,7 @@ export function useVoiceAssistant() {
     recognition.onstart = () => {
       isListeningRef.current = true;
       setVoiceState('listening');
+      audioCues.playMicStart();
       startAudioMeter();
     };
 
@@ -908,6 +1005,7 @@ export function useVoiceAssistant() {
 
   const stopListening = useCallback(() => {
     stopSpeaking();
+    audioCues.playMicStop();
     isListeningRef.current = false;
     stopAudioMeter();
     recognitionRef.current?.stop();
@@ -924,14 +1022,28 @@ export function useVoiceAssistant() {
     }
   }, [activeConversation, commandItems, confirmItem]);
 
+  const noiseLevel =
+    voiceState === 'listening'
+      ? Math.min(1, audioLevels.reduce((s, v) => s + v, 0) / Math.max(audioLevels.length, 1))
+      : 0;
+
   return {
     voiceState,
     micAvailability,
     transcript,
     setTranscript,
     audioLevels,
+    noiseLevel,
     isTTSActive,
     setIsTTSActive,
+    isSoundMuted,
+    setIsSoundMuted,
+    isHandsFree,
+    setIsHandsFree,
+    undoableAction,
+    undoLastConfirmed,
+    dismissUndo,
+    lastSyncedAt,
     conversations,
     activeConversation,
     activeConversationId,

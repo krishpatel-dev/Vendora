@@ -42,7 +42,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         )}
 
         {/* Route Workspace */}
-        <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-6 pb-20 md:pb-24 print:p-0 print:max-w-none">
+        <main
+          className={`flex-1 w-full mx-auto print:p-0 print:max-w-none ${
+            pathname?.startsWith('/assistant')
+              ? 'max-w-[1440px] px-3 sm:px-5 py-3 sm:py-4 pb-6'
+              : 'max-w-6xl px-4 sm:px-6 py-6 pb-20 md:pb-24'
+          }`}
+        >
           {children}
         </main>
       </div>

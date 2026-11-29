@@ -34,6 +34,7 @@ interface AppContextType {
   formatCurrency: (amount: number) => string;
   speakText: (text: string, lang?: Language) => void;
   stopSpeaking: () => void;
+  isSpeaking: boolean;
   showToast: (msg: string, type?: 'success' | 'error' | 'info') => void;
   toast: { message: string; type: 'success' | 'error' | 'info' } | null;
 }
@@ -173,10 +174,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }).format(amount || 0);
   };
 
+  const [isSpeaking, setIsSpeaking] = useState(false);
+
   const stopSpeaking = () => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     try {
       window.speechSynthesis.cancel();
+      setIsSpeaking(false);
     } catch {
       // ignore
     }
@@ -190,9 +194,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
       utterance.lang = lang === 'hi' ? 'hi-IN' : lang === 'gu' ? 'gu-IN' : 'en-IN';
       utterance.rate = 1.0;
       utterance.pitch = 1.0;
+      utterance.onstart = () => setIsSpeaking(true);
+      utterance.onend = () => setIsSpeaking(false);
+      utterance.onerror = () => setIsSpeaking(false);
       window.speechSynthesis.speak(utterance);
     } catch {
-      // ignore synthesis errors
+      setIsSpeaking(false);
     }
   };
 
@@ -227,6 +234,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         formatCurrency,
         speakText,
         stopSpeaking,
+        isSpeaking,
         showToast,
         toast
       }}
