@@ -1,63 +1,34 @@
 # Vendora — Voice-First AI Business Assistant for Indian Retailers & Kirana Stores
 
-> **Tagline:** *Your Business, Smarter Every Day.*  
-> **Built for:** Scaler AI Hackathon
+> **Tagline:** *Your Business, Just a Conversation Away.*  
+> **Built for:** Wispr × Scaler AI Hackathon
 
-Vendora is an AI-powered, voice-first business management and accounting companion designed specifically for India's 60+ million small merchants, kirana store proprietors, wholesalers, and retail vendors.
+Vendora is a voice-first AI business management and accounting companion built for India's small merchants, kirana store owners, and local retailers.
 
-Instead of navigating complex accounting software or manually keying in paper ledgers, shopkeepers can speak naturally in **Hindi, Hinglish, Gujarati, or English** to record sales, manage customer udhaar (credit), adjust inventory, send WhatsApp payment reminders, and scan wholesale bills.
+Instead of navigating complex accounting software or manual paper ledgers, shopkeepers speak naturally in **Hindi, Gujarati, Hinglish, or English** to record sales, manage customer udhaar (credit khata), update inventory, analyze profits, send WhatsApp payment reminders, and scan wholesale bills.
 
 ---
 
 ## 🌟 Core Features & Capabilities
 
-### 1. Voice-First AI Assistant (NLU & Speech)
-- **Natural Multilingual Commands:** Speak naturally in Indian English, Hindi, Gujarati, or Hinglish:
-  - *"Ramesh ko 500 rupaye udhaar diye"* (Records credit for Ramesh)
-  - *"Aaj 2500 rupaye ki sale hui"* (Records counter sale)
-  - *"Mera kitna stock bacha hai?"* (Checks inventory levels)
-  - *"5 packets Maggi stock add karo"* (Restocks inventory)
-  - *"Suresh ne 400 rupaye wapas diye"* (Records repayment)
-  - *"Aaj ka total profit batao"* (Queries business margins)
-  - *"Ramesh ko payment reminder bhejo"* (Prepares WhatsApp reminder)
-- **Financial Safety Guarantee:** Never silently commits transactions. Always presents an explicit confirmation card with extracted entities (customer, amount, item, payment method) before committing records.
-- **Spoken Confirmations (TTS):** Spoken feedback in Indian English, Hindi, or Gujarati.
-- **Single Universal Voice Access:** Accessible via a persistent floating action button (FAB) at the bottom-right of every screen, optimized for both desktop and mobile retail workflows.
+### 1. Voice-First Assistant Workspace (`/assistant`)
+- **Hero Voice Orb (80–96px):** Bottom-center interactive mic orb with distinct `idle`, `listening` (real-time mic waveform), `thinking`, and `speaking` states, Spacebar/`M` shortcut, tap-to-interrupt TTS, optional hands-free mode, and subtle Web Audio chimes.
+- **Zero-API Hybrid Multilingual NLU:** Understands Hindi, Gujarati, Hinglish, and English locally (`src/lib/assistant/nluEngine.ts`), including Devanagari/Gujarati numerals, spoken number words, compound multi-command sentences, and multi-turn conversational context—working completely offline without requiring an LLM API key, with optional Google Gemini enhancement (`GEMINI_API_KEY`).
+- **Visual Answer Cards (`ResultCard`):** Replaces plain text replies with Indian `₹` formatted sales summaries, period-over-period delta badges, Cash/UPI/Credit stacked breakdown bars, 7-day SVG sparklines, customer udhaar ledger cards, inventory level bars, detected language tags (`EN` / `HI` / `GU` / `HINGLISH`), and one-tap contextual follow-up chips.
+- **3-Zone Responsive Layout:** Desktop features a collapsible left chat history drawer, central conversational stream, and a live **Today Snapshot** right panel (`Today's Sales`, `Cash in Galla`, `Pending Udhaar`, `Low Stock Alerts`). Mobile adapts into a thumb-friendly single column with a top horizontal snapshot strip and sticky bottom mic orb.
+- **Smart Time-Aware Empty State:** Category tabs (`Sales`, `Udhaar`, `Stock`, `Expenses`) plus Morning/Afternoon/Evening quick actions that execute on tap.
 
-### 2. Customer & Udhaar (Credit) Khata Management
-- **Automated Ledger Calculation:** Dynamic balances computed directly from credit vs. repayment transaction history.
-- **Khata Statements:** Individual ledger history timelines for each customer with transaction dates and notes.
-- **One-Click WhatsApp Reminders:** Deep-linked `wa.me` payment reminders prefilled with polite, respectful billing messages and outstanding amounts.
+### 2. Financial Safety, Confirmations & Guardrails
+- **Mandatory Human-in-the-Loop Confirmation:** All financial and inventory mutations (`CREATE_SALE`, `CREATE_CREDIT`, `CREATE_REPAYMENT`, `ADD_STOCK`, `REDUCE_STOCK`, `CREATE_EXPENSE`, `DELETE_*`) present an editable confirmation card (customer, item, amount, quantity, date, payment method) **before** saving.
+- **5-Second Undo Toast:** Immediately after confirming a transaction, a 5-second toast appears allowing one-click rollback (`Undo`) if a mistake was made.
+- **Horizon Guardrails & Friendly Clarifiers:** Prevents silent miscalculations on ambiguous or out-of-range queries (e.g., asking for `"last 7 years"` explicitly notifies the user of the 2-year 2-month store data horizon and offers tappable clarifiers like `"Did you mean last 7 days?"`).
 
-### 3. Inventory & Stock Tracking
-- **Retail Catalog:** Tracks Cost Price, Selling Price, SKUs, Units, and Safety Thresholds.
-- **Low Stock Warning Alerts:** Real-time alerts for fast-moving items running below reorder levels.
-- **Quick Adjustments:** Rapid stock increase/decrease vouchers with audit trail.
-
-### 4. Smart Invoice & Receipt OCR
-- **Vision AI Extraction:** Upload photos of wholesale purchase bills or paper receipts.
-- **Automatic Line-Item Detection:** Extracts vendor name, invoice date, line items, quantities, rates, and totals.
-- **Human-in-the-Loop Review:** Editable verification screen before committing items to expenses or inventory stock.
-- **Built-in Sample Bill:** Includes a sample Mahavir Wholesalers invoice for one-click testing.
-
-### 5. AI Business Partner (Insights & Q&A)
-- **Real-Data Business Intelligence:** Answers natural language questions based strictly on actual store data (*"Which product sells the most?"*, *"Who owes me the most money?"*, *"What were my highest expenses?"*). Zero hallucinated numbers.
-
-### 6. Daily Closing Report (Evening Tally)
-- **End-of-Day Reconciliation:** Cash in Drawer (Galla), Digital UPI (GPay/PhonePe), and Credit Extended vs. Recovered.
-- **Gross Margin Estimation:** Estimates real gross profit based on wholesale purchase prices.
-- **Printable Report:** Formal daily closing sheet formatted for printing or PDF export with proprietor sign-off block.
-
-### 7. Dual Theme & Fluid Motion Architecture
-- **Graphite Dark Mode:** Professional `#0B0C0E` dark instrument aesthetic with `#121317` surface cards, `#181A1F` raised controls, and `#EDEEF0` typography.
-- **Retail Daylight Mode:** High-contrast crisp daylight styling with dark emerald accents (`#047857` / `emerald-700`).
-- **Fluid Segmented Sliders:** Hardware-accelerated sliding selection pills (`layoutId`) for filter switches across Dashboard, Sales, Expenses, Customers, Inventory, and Reports.
-- **Count-Up Number Animations:** Dynamic count-up tickers (`<AnimatedNumber>`) smoothly interpolating KPI values on date and category changes.
-
-### 8. Offline-First Resilience (Zero-Setup Demo)
-- Built with **IndexedDB** and **Dexie.js** with optimistic UI updates.
-- Transactions generate unique `idempotency_key` identifiers to prevent double-entries upon reconnection.
-- **Preloaded Realistic Kirana Dataset:** Comes ready with realistic Indian retail store data (Ramesh Patel, Suresh Sharma, Aashirvaad Atta, Maggi, Fortune Oil) for immediate zero-config testing.
+### 3. Customer Udhaar Khata, Inventory, OCR & Reports
+- **Customer & Udhaar Ledger (`/customers`):** Automated balance tracking from credit vs. repayment history and deep-linked `wa.me` WhatsApp payment reminders.
+- **Inventory & Stock Tracking (`/inventory`):** SKUs, purchase/selling prices, units, stock movement logs, and low-stock reorder alerts.
+- **Smart Invoice OCR (`/invoices`):** Gemini Vision purchase bill extraction with editable review before committing stock or expenses, plus a built-in Mahavir Wholesalers sample bill.
+- **Analytics & Daily Closing Report (`/dashboard`, `/insights`, `/reports`):** Real-data KPIs, 7-day sales/expense charts, gross margin estimates, and printable evening galla tally sheet.
+- **Light & Dark Theme Parity:** Retail Daylight (`#F7F6F2`) and Obsidian Charcoal (`#121210`) modes with forest-green accents (`#157347` / `#229963`).
 
 ---
 
@@ -65,111 +36,93 @@ Instead of navigating complex accounting software or manually keying in paper le
 
 | Layer | Technology |
 |---|---|
-| **Framework** | Next.js 15 (App Router, Server Actions, Route Handlers) |
-| **Language** | TypeScript (Strict mode) |
-| **UI & Styling** | Tailwind CSS 3, Lucide React Icons |
-| **Animations** | Framer Motion (Spring physics, layoutId sliders), Canvas Confetti |
-| **Charts & Visualizations** | Recharts (Responsive animated Area & Bar charts) |
-| **Voice & Speech** | Web Speech API (`SpeechRecognition` & `SpeechSynthesis`) |
-| **Artificial Intelligence** | Google Gemini AI (`@google/generative-ai`), Vision OCR, Multilingual NLU |
-| **Client Storage & Offline** | Dexie.js (IndexedDB) with offline synchronization queue |
-| **Cloud Database & Auth** | Supabase (PostgreSQL with Row Level Security policies) |
+| **Framework** | Next.js 15.1.7 (App Router, Route Handlers, Standalone Build) |
+| **Language** | TypeScript 5, React 19 |
+| **UI & Motion** | Tailwind CSS 3, Framer Motion, Lucide React, Canvas Confetti |
+| **Charts** | Inline SVG Sparklines & Recharts |
+| **Voice & Speech** | Web Speech API (`SpeechRecognition`, `SpeechSynthesis`) + Web Audio API cues |
+| **AI & NLU** | Local Hybrid Rule/Entity Engine + Optional Google Gemini (`@google/generative-ai`) |
+| **Client Storage & Sync** | Dexie.js (IndexedDB) + `localStorage` + idempotency-key sync queue |
+| **Cloud DB & Auth** | Supabase (PostgreSQL + Row Level Security + SSR Auth) |
 
 ---
 
-## 🚀 Getting Started
+## 🐳 Quick Start with Docker (`docker compose up`)
+
+Vendora can be built and started immediately on a **fresh clone** using Docker Compose—no manual `.env` file is required to boot the app in Demo Mode:
+
+```bash
+git clone https://github.com/krishpatel-dev/Vendora.git
+cd Vendora
+docker compose up --build
+```
+
+Then open [http://localhost:3000](http://localhost:3000) (automatically opens `/assistant`).
+
+> If you want to pass cloud credentials to `docker compose up`, export them in your shell or create a `.env` file from `.env.example` before running `docker compose up --build`.
+
+---
+
+## 💻 Local Development Setup (Without Docker)
 
 ### Prerequisites
-- Node.js 18.18+ or 20+
-- npm or pnpm or yarn
+- Node.js 20+
+- npm
 
-### 1. Clone Repository & Install
+### 1. Clone & Install
 ```bash
-git clone <repository-url>
-cd "Scaler Hackathon"
+git clone https://github.com/krishpatel-dev/Vendora.git
+cd Vendora
 npm install
 ```
 
-### 2. Environment Setup (Optional for Demo Mode)
-Vendora runs out of the box in **Offline-First Demo Mode** without requiring external credentials.
-
-To enable live Google Gemini AI and Supabase synchronization:
+### 2. Run in Development or Production Mode
 ```bash
-cp .env.example .env.local
-```
-
-Configure your credentials in `.env.local`:
-```env
-# Supabase
-NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
-NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
-SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
-
-# Google Gemini AI
-GEMINI_API_KEY=your_gemini_api_key_here
-```
-
-### 3. Run the Development Server
-```bash
+# Development server
 npm run dev
-```
-Open [http://localhost:3000](http://localhost:3000) in your browser.
 
-### 4. Build for Production
-```bash
+# Or production build & start
 npm run build
 npm run start
 ```
 
----
-
-## 📁 Project Structure
-
-```
-├── public/                 # Static assets and icons
-├── src/
-│   ├── app/                # Next.js App Router pages
-│   │   ├── assistant/      # Dedicated voice assistant view
-│   │   ├── customers/      # Customers & Udhaar khata management
-│   │   ├── dashboard/      # Executive KPIs, charts & quick actions
-│   │   ├── expenses/       # Operational expense tracking & vouchers
-│   │   ├── insights/       # AI business partner insights
-│   │   ├── inventory/      # Product catalog & stock alerts
-│   │   ├── invoices/       # Smart invoice & receipt OCR
-│   │   ├── login/          # Merchant sign-in
-│   │   ├── reports/        # Daily closing evening tally sheet
-│   │   ├── sales/          # Counter billing & invoice records
-│   │   ├── settings/       # Store profile, language & theme controls
-│   │   └── signup/         # Store registration
-│   ├── components/
-│   │   ├── assistant/      # VoiceAssistantModal & speech interfaces
-│   │   ├── layout/         # AppShell, Header, Sidebar
-│   │   └── ui/             # AnimatedNumber, buttons & UI widgets
-│   ├── lib/
-│   │   ├── assistant/      # Intent parsing & execution engine
-│   │   ├── context/        # AppContext (state, language, theme) & AuthContext
-│   │   ├── data/           # Mock Kirana dataset & repository abstraction
-│   │   ├── i18n/           # English, Hindi, and Gujarati translations
-│   │   ├── offline/        # Dexie.js IndexedDB schema & sync worker
-│   │   └── supabase/       # Supabase client & server instances
-│   ├── types/              # TypeScript interfaces for database & assistant
-│   └── utils/              # Supabase SSR helpers & middleware
-├── supabase/
-│   └── migrations/         # PostgreSQL schema with Row Level Security (RLS)
-├── .env.example            # Environment variables template
-└── README.md
+### 3. Run Automated Tests
+```bash
+npm test
 ```
 
 ---
 
-## 🗄️ Database Setup (Supabase PostgreSQL)
+## 🔐 Environment Variables & API Keys
 
-The complete SQL migration script with Row Level Security (RLS) policies is located at:
+Copy `.env.example` to `.env.local` (or `.env`) if configuring live Supabase sync or cloud Gemini Vision/NLU:
+
+```bash
+cp .env.example .env.local
+```
+
+| Variable | Required? | Purpose | Where to Get It |
+|---|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL` | Optional* | Supabase project URL for cloud PostgreSQL persistence & authentication | Supabase Dashboard → Project Settings → API |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Optional* | Public anonymous client key for browser/SSR Supabase queries | Supabase Dashboard → Project Settings → API |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Optional* | Alternate Supabase publishable key supported by the SSR/client helpers | Supabase Dashboard → Project Settings → API |
+| `SUPABASE_SERVICE_ROLE_KEY` | Optional* | Server-side privileged key used by `/api/sync` | Supabase Dashboard → Project Settings → API |
+| `GEMINI_API_KEY` | Optional | Enables cloud Gemini NLU fallback and Vision Invoice OCR at `/api/assistant` & `/api/ocr` (local NLU works without it) | [Google AI Studio](https://aistudio.google.com/app/apikey) |
+| `SARVAM_API_KEY` | Optional | Reserved key placeholder for Indian speech cloud extension | [Sarvam AI](https://www.sarvam.ai/) |
+| `OCR_API_KEY` | Optional | Optional external OCR fallback key (Gemini Vision is used by default) | Optional OCR provider |
+
+*\*Note: All environment variables are optional for booting and evaluating core flows, because Vendora automatically runs in Demo Mode when Supabase/Gemini keys are unset or placeholders.*
+
+---
+
+## 🗄️ Database Schema (Supabase PostgreSQL)
+
+The full relational schema with Row Level Security (RLS) policies is located at:
 [`supabase/migrations/001_initial_schema.sql`](supabase/migrations/001_initial_schema.sql)
 
-It configures tables for:
+Tables configured:
 - `businesses` & `profiles`
-- `customers` & `customer_transactions` (Khata ledger)
+- `customers` & `customer_transactions` (Udhaar khata ledger)
 - `products` & `inventory_movements`
 - `sales` & `sale_items`
 - `expenses`
@@ -179,25 +132,27 @@ It configures tables for:
 
 ---
 
-## 🧪 Evaluator Showcase Walkthrough
+## 🧪 Core Flow Walkthrough (Evaluator Guide)
 
-To experience the key capabilities of Vendora during evaluation:
-
-1. **Dashboard:** Observe live financial metrics (Sales, Expenses, Profit, Udhaar, and Low Stock count). Switch between `Today`, `Yesterday`, and `Last 7D` to see the sliding pill and counting ticker.
-2. **Record a Voice Sale:** Click the bottom-right **Voice Assistant** button (or click any quick suggestion chip):
-   > *"Aaj 2500 rupaye ki sale hui"*
-   - Vendora extracts `ADD_SALE` with ₹2,500.
-   - Shows explicit confirmation card. Click **Confirm & Save**.
-3. **Record Customer Udhaar (Credit):**
-   > *"Ramesh ko 500 rupaye udhaar diye"*
-   - Vendora resolves *Ramesh Patel* and extracts ₹500 credit. Confirm to save.
-4. **Inspect Khata & Send Reminder:** Go to **Customers & Udhaar**. Notice Ramesh's balance has updated. Click **Reminder** to view the ready-to-send WhatsApp message.
-5. **Smart Invoice OCR:** Navigate to **Invoice OCR**, click **Try Sample Kirana Bill (Mahavir Wholesalers)**, and verify the line items extracted by Gemini Vision.
-6. **AI Business Advisor:** Open **Business Insights** and ask *"Which product sells the most?"* to receive answers computed directly from store records.
-7. **Daily Closing Report:** Open **Daily Closing Report** to view the evening cash/UPI tally and preview the printable receipt.
-8. **Theme Toggle:** Click the Sun/Moon toggle in the top header to seamlessly switch between Graphite Dark and Retail Daylight mode.
+1. **AI Voice Assistant (`/assistant`):** Tap the hero Voice Orb (or any suggestion chip / type box) and test:
+   - **Sales Query:** *"Total sales in last 7 days"* → Displays visual ₹ card, delta %, Cash/UPI/Credit stacked bar, sparkline, and follow-up chips.
+   - **Write with Confirmation & Undo:** *"Ramesh ko 500 rupaye udhaar diye"* → Opens editable Confirmation Card for **Ramesh Patel**; click **Confirm & Save** → updates Today Snapshot live and shows a 5-second **Undo** toast.
+   - **Ambiguous / Out-of-Range Query:** *"Total sales in last 7 years"* → Declines guessing silently, explains the 2-year 2-month limit, and suggests *"Did you mean last 7 days?"*.
+   - **Out-of-Scope Error:** *"Total savings in life insurance"* → Shows a short friendly scope card with a sample phrase and **Retry**.
+2. **Dashboard & Reports (`/dashboard`, `/reports`):** Verify sales/expense trends, top pending udhaar debtors, low-stock alerts, and the printable evening closing tally.
+3. **Customers, Inventory & OCR (`/customers`, `/inventory`, `/invoices`):** Inspect updated balances, stock counts, WhatsApp reminders, and sample wholesale invoice OCR.
 
 ---
 
-## 📄 License
-MIT License. Built with ❤️ for the Scaler Hackathon.
+## 📌 Important Note on Database & Demo Dataset (9,955 Dummy Entries)
+
+- **Supabase DB & Auth Already Connected:** Live Supabase PostgreSQL persistence (`/api/sync`, `supabase/migrations/001_initial_schema.sql`) and merchant authentication (`/login`, `/signup`, `AuthContext`, SSR middleware) are already connected and ready in this repository.
+- **Why Local Dummy Data is Enabled by Default (`9,955` Entries):** Up until this stage, the application runs by default in **Demo Mode** on **9,955 locally generated realistic Kirana store dummy entries** (`src/lib/data/generateMockData.ts`):
+  - **30** Customers (with realistic Indian retail khata notes & phone numbers)
+  - **35** FMCG Kirana Products (with cost price, selling price, units, and reorder thresholds)
+  - **7,200** Sales Invoices across the last 90 days (Cash, UPI, and Credit distributions)
+  - **1,300** Store Expense Entries across 6 retail expense categories
+  - **1,300** Customer Udhaar Credit & Repayment Ledger Transactions
+  - **60** B2B Wholesale Vendor Invoices (`draft`, `verified`, `saved`)
+  - **30** Daily Closing Summary Reports
+- **Purpose:** This realistic pre-seeded dataset lets evaluators and our walkthrough video demonstrate and verify immediately—without manual data entry—that **every voice question asked to the AI assistant**, every CRUD confirmation/undo flow, and **every analytics chart and daily closing calculation** operates accurately on rich, realistic store data.
