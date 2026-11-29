@@ -85,7 +85,7 @@ export function VoiceCommandPanel({
   autoPrompt,
   onPromptConsumed,
 }: VoiceCommandPanelProps) {
-  const { speakText } = useApp();
+  const { speakText, stopSpeaking } = useApp();
   const {
     voiceState,
     micAvailability,
@@ -129,6 +129,7 @@ export function VoiceCommandPanel({
 
   const handleSubmitText = (e: React.FormEvent) => {
     e.preventDefault();
+    stopSpeaking();
     if (!manualText.trim()) return;
     const text = manualText;
     setManualText('');
@@ -136,6 +137,7 @@ export function VoiceCommandPanel({
   };
 
   const handleMicToggle = () => {
+    stopSpeaking();
     if (voiceState === 'listening') stopListening();
     else startListening();
   };

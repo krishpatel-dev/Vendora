@@ -65,7 +65,7 @@ export interface ConversationSession {
   lastCustomerName?: string | null;
   lastProductId?: string | null;
   lastProductName?: string | null;
-  lastPeriod?: 'today' | 'yesterday' | 'last_7d' | 'last_30d' | 'month' | 'all' | null;
+  lastPeriod?: 'today' | 'yesterday' | 'last_7d' | 'last_30d' | 'month' | 'year' | 'multi_year' | 'all' | null;
 }
 
 interface BrowserSpeechRecognition {
@@ -141,7 +141,7 @@ function saveStoredConversations(sessions: ConversationSession[]) {
 
 export function useVoiceAssistant() {
   const pathname = usePathname();
-  const { language, speakText, showToast, setIsVoiceListening, logVoiceActivity } = useApp();
+  const { language, speakText, stopSpeaking, showToast, setIsVoiceListening, logVoiceActivity } = useApp();
 
   const [voiceState, setVoiceState] = useState<VoiceState>('ready');
   const [micAvailability, setMicAvailability] = useState<MicAvailability>('checking');
@@ -579,6 +579,7 @@ export function useVoiceAssistant() {
 
   const processCommand = useCallback(
     async (text: string) => {
+      stopSpeaking();
       const cleaned = text.trim();
       if (!cleaned) return;
 
@@ -821,11 +822,13 @@ export function useVoiceAssistant() {
       refreshGlobalVoiceState,
       selectClarificationOption,
       speakText,
+      stopSpeaking,
       updateItemEntity,
     ]
   );
 
   const startListening = useCallback(() => {
+    stopSpeaking();
     if (typeof window === 'undefined') return;
     const sw = window as SpeechWindow;
     const SpeechRecognitionClass = sw.SpeechRecognition || sw.webkitSpeechRecognition;
@@ -901,13 +904,14 @@ export function useVoiceAssistant() {
       setVoiceState('error');
       setErrorMessage('Could not start microphone.');
     }
-  }, [language, processCommand, startAudioMeter, stopAudioMeter]);
+  }, [language, processCommand, startAudioMeter, stopAudioMeter, stopSpeaking]);
 
   const stopListening = useCallback(() => {
+    stopSpeaking();
     isListeningRef.current = false;
     stopAudioMeter();
     recognitionRef.current?.stop();
-  }, [stopAudioMeter]);
+  }, [stopAudioMeter, stopSpeaking]);
 
   const confirmAllPending = useCallback(async () => {
     const conversationCards = activeConversation

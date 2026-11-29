@@ -42,11 +42,74 @@ function getPeriodLabel(period?: string | null): string {
       return 'last 30 days';
     case 'month':
       return 'this month';
+    case 'year':
+      return 'this year';
+    case 'multi_year':
+      return 'extended horizon';
     case 'all':
       return 'all time';
     default:
       return 'today';
   }
+}
+
+function getExceededHorizonMessage(
+  entityType: 'sales' | 'udhaar' | 'expenses' | 'reports',
+  durationNum: number,
+  durationUnit: string = 'years',
+  language?: string,
+  clause?: string
+): string {
+  const isHindi = language === 'hi' || /\b(pichle|pichhle|saal|sal|dukan|ka|ki|ke|uplabdh|hisaab)\b/i.test(clause || '');
+  const isGujarati = language === 'gu' || /[\u0A80-\u0AFF]/.test(clause || '');
+
+  if (isHindi) {
+    const hindiType = entityType === 'sales' ? 'sales' : entityType === 'udhaar' ? 'udhaar' : entityType === 'expenses' ? 'kharch' : 'report';
+    return `Pichhle ${durationNum} ${durationUnit === 'years' ? 'saal' : durationUnit} ka koi ${hindiType} record uplabdh nahi hai. Dukan ka record pichhle 2 saal 2 mahine (26 mahine) tak ka hi uplabdh hai.`;
+  }
+
+  if (isGujarati) {
+    const gujType = entityType === 'sales' ? 'વેચાણ' : entityType === 'udhaar' ? 'ઉધાર' : entityType === 'expenses' ? 'ખર્ચ' : 'રિપોર્ટ';
+    return `છેલ્લા ${durationNum} ${durationUnit === 'years' ? 'વર્ષ' : durationUnit}નો કોઈ ${gujType} રેકોર્ડ ઉપલબ્ધ નથી. દુકાનનો રેકોર્ડ માત્ર છેલ્લા 2 વર્ષ 2 મહિના (26 મહિના) સુધીનો જ ઉપલબ્ધ છે.`;
+  }
+
+  return `No ${entityType} records exist for the last ${durationNum} ${durationUnit}. Store records are only available for the last 2 years and 2 months (26 months).`;
+}
+
+function toLocalYmd(date: Date): string {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+}
+
+function isIsoInPeriod(
+  isoOrDate: string,
+  period: 'today' | 'yesterday' | 'last_7d' | 'last_30d' | 'month' | 'year' | 'multi_year' | 'all' = 'today',
+  specificDate?: string | null
+): boolean {
+  if (!isoOrDate) return false;
+  const now = new Date();
+  const todayStr = toLocalYmd(now);
+  const yest = new Date(now);
+  yest.setDate(yest.getDate() - 1);
+  const yesterdayStr = toLocalYmd(yest);
+  const dayPart = isoOrDate.includes('T') ? toLocalYmd(new Date(isoOrDate)) : isoOrDate.slice(0, 10);
+
+  if (specificDate) return dayPart === specificDate;
+  if (period === 'all' || period === 'multi_year') return true;
+  if (period === 'today') return dayPart === todayStr;
+  if (period === 'yesterday') return dayPart === yesterdayStr;
+  if (period === 'month') return dayPart.startsWith(todayStr.slice(0, 7));
+  if (period === 'year') {
+    const cutoff = new Date(now);
+    cutoff.setFullYear(cutoff.getFullYear() - 1);
+    cutoff.setHours(0, 0, 0, 0);
+    return new Date(isoOrDate).getTime() >= cutoff.getTime();
+  }
+
+  const days = period === 'last_7d' ? 7 : 30;
+  const cutoff = new Date(now);
+  cutoff.setDate(cutoff.getDate() - days);
+  cutoff.setHours(0, 0, 0, 0);
+  return new Date(isoOrDate).getTime() >= cutoff.getTime();
 }
 
 /**
@@ -315,10 +378,93 @@ export async function executeStructuredCommand(
       }
 
       case 'READ_SALES': {
-        const period = e.period || 'today';
+        const isHorizonExceeded =
+          e.period === 'multi_year' ||
+          Boolean(e.notes?.includes('EXCEEDS_DATA_HORIZON')) ||
+          (Boolean(e.duration_number) && e.duration_unit === 'years' && Number(e.duration_number) > 2);
+
+        if (isHorizonExceeded) {
+          const numYears = e.duration_number || 7;
+          const unit = e.duration_unit || 'years';
+          const msg = getExceededHorizonMessage('sales', numYears, unit, language, cmd.clause);
+          result = {
+            success: true,
+            message: msg,
+            data: { exceedsHorizon: true, requestedYears: numYears, maxSupportedMonths: 26 },
+          };
+          break;
+        }
+
+        const period = e.period === 'year' ? 'year' : (e.period || 'today');
         const report = repository.getPeriodReport(period, e.date || undefined);
         const label = e.date ? e.date : getPeriodLabel(period);
-        if (e.query_focus === 'payment_split') {
+        const periodSales = repository.getSales().filter((s) => isIsoInPeriod(s.created_at, period, e.date));
+
+        if (e.query_focus === 'average_bill') {
+          const avg = report.salesCount > 0 ? Math.round(report.totalSales / report.salesCount) : 0;
+          result = {
+            success: true,
+            message: `Average bill value for ${label} is ${fmtInr(avg)} across ${report.salesCount} bill(s) (Total: ${fmtInr(report.totalSales)}).`,
+            data: { averageBill: avg, ...report },
+          };
+        } else if (e.query_focus === 'highest_sale') {
+          if (periodSales.length === 0) {
+            result = { success: true, message: `No sales bills were recorded for ${label}.` };
+          } else {
+            const topSale = [...periodSales].sort((a, b) => Number(b.total_amount) - Number(a.total_amount))[0];
+            result = {
+              success: true,
+              message: `Highest bill for ${label} is ${topSale.invoice_number} for ${fmtInr(topSale.total_amount)} (${topSale.customer_name || 'Counter Customer'}, ${topSale.payment_method.toUpperCase()}).`,
+              data: topSale,
+            };
+          }
+        } else if (e.query_focus === 'comparison') {
+          const todayRep = repository.getPeriodReport('today');
+          const yestRep = repository.getPeriodReport('yesterday');
+          const diff = todayRep.totalSales - yestRep.totalSales;
+          const pct = yestRep.totalSales > 0 ? Math.round((diff / yestRep.totalSales) * 100) : null;
+          result = {
+            success: true,
+            message: `Sales Comparison: Today ${fmtInr(todayRep.totalSales)} (${todayRep.salesCount} bills) vs Yesterday ${fmtInr(yestRep.totalSales)} (${yestRep.salesCount} bills) — ${diff >= 0 ? 'up' : 'down'} by ${fmtInr(Math.abs(diff))}${pct !== null ? ` (${pct >= 0 ? '+' : ''}${pct}%)` : ''}.`,
+            data: { todayRep, yestRep, diff, pct },
+          };
+        } else if (e.query_focus === 'cash_drawer') {
+          const cashRepayments = repository
+            .getCustomerTransactions()
+            .filter((t) => t.type === 'repayment' && (!t.payment_method || t.payment_method === 'cash') && isIsoInPeriod(t.created_at, period, e.date))
+            .reduce((sum, t) => sum + Number(t.amount), 0);
+          const totalCashIn = report.cashSales + cashRepayments;
+          result = {
+            success: true,
+            message: `Cash drawer summary for ${label}: ${fmtInr(totalCashIn)} total cash collected (${fmtInr(report.cashSales)} from cash sales + ${fmtInr(cashRepayments)} from udhaar repayments). UPI sales: ${fmtInr(report.upiSales)}.`,
+            data: { cashSales: report.cashSales, cashRepayments, totalCashIn, upiSales: report.upiSales },
+          };
+        } else if (e.query_focus === 'top_selling') {
+          const itemTotals = new Map<string, { qty: number; revenue: number }>();
+          for (const sale of periodSales) {
+            for (const item of sale.items || []) {
+              const name = item.product_name || 'Item';
+              const cur = itemTotals.get(name) || { qty: 0, revenue: 0 };
+              cur.qty += Number(item.quantity || 0);
+              cur.revenue += Number(item.total_price || 0);
+              itemTotals.set(name, cur);
+            }
+          }
+          if (itemTotals.size === 0) {
+            result = { success: true, message: `No itemized product quantities were recorded in ${label}. Total sales: ${fmtInr(report.totalSales)}.` };
+          } else {
+            const top = Array.from(itemTotals.entries())
+              .sort((a, b) => b[1].qty - a[1].qty)
+              .slice(0, 5)
+              .map(([name, st]) => `${name} (${st.qty} sold, ${fmtInr(st.revenue)})`)
+              .join(', ');
+            result = {
+              success: true,
+              message: `Top-selling items for ${label}: ${top}.`,
+              data: Array.from(itemTotals.entries()),
+            };
+          }
+        } else if (e.query_focus === 'payment_split') {
           result = {
             success: true,
             message: `Sales breakdown for ${label}: Total ${fmtInr(report.totalSales)} (${report.salesCount} bills) — Cash ${fmtInr(report.cashSales)}, UPI ${fmtInr(report.upiSales)}, Udhaar Credit ${fmtInr(report.creditSales)}.`,
@@ -469,6 +615,23 @@ export async function executeStructuredCommand(
       }
 
       case 'READ_UDHAAR': {
+        const isHorizonExceeded =
+          e.period === 'multi_year' ||
+          Boolean(e.notes?.includes('EXCEEDS_DATA_HORIZON')) ||
+          (Boolean(e.duration_number) && e.duration_unit === 'years' && Number(e.duration_number) > 2);
+
+        if (isHorizonExceeded) {
+          const numYears = e.duration_number || 7;
+          const unit = e.duration_unit || 'years';
+          const msg = getExceededHorizonMessage('udhaar', numYears, unit, language, cmd.clause);
+          result = {
+            success: true,
+            message: msg,
+            data: { exceedsHorizon: true, requestedYears: numYears, maxSupportedMonths: 26 },
+          };
+          break;
+        }
+
         if (e.customer_id || e.customer_name) {
           const cust = e.customer_id
             ? repository.getCustomerById(e.customer_id)
@@ -499,13 +662,75 @@ export async function executeStructuredCommand(
           break;
         }
 
+        if (e.query_focus === 'top_debtors') {
+          const topList = repository
+            .getCustomers()
+            .filter((c) => Number(c.balance || 0) > 0)
+            .sort((a, b) => Number(b.balance || 0) - Number(a.balance || 0))
+            .slice(0, 5);
+          if (topList.length === 0) {
+            result = { success: true, message: 'No customer currently has pending udhaar.' };
+          } else {
+            const summary = topList.map((c, idx) => `${idx + 1}. ${c.name} (${fmtInr(Number(c.balance || 0))})`).join(', ');
+            result = {
+              success: true,
+              message: `Top ${topList.length} pending udhaar customers: ${summary}.`,
+              data: topList,
+            };
+          }
+          break;
+        }
+
+        if (e.query_focus === 'credit_takers') {
+          const period = e.period || 'last_7d';
+          const periodCredits = repository
+            .getCustomerTransactions()
+            .filter((t) => t.type === 'credit' && isIsoInPeriod(t.created_at, period, e.date));
+          const grouped = new Map<string, { name: string; taken: number; count: number; currentBalance: number }>();
+
+          for (const tx of periodCredits) {
+            const cust = repository.getCustomerById(tx.customer_id);
+            const name = cust?.name || tx.customer_name || 'Customer';
+            const existing = grouped.get(tx.customer_id) || {
+              name,
+              taken: 0,
+              count: 0,
+              currentBalance: Number(cust?.balance || 0),
+            };
+            existing.taken += Number(tx.amount || 0);
+            existing.count += 1;
+            grouped.set(tx.customer_id, existing);
+          }
+
+          if (grouped.size === 0) {
+            result = {
+              success: true,
+              message: `No customers took new udhaar in ${getPeriodLabel(period)}.`,
+              data: [],
+            };
+          } else {
+            const sorted = Array.from(grouped.values()).sort((a, b) => b.taken - a.taken);
+            const totalCreditTaken = sorted.reduce((s, x) => s + x.taken, 0);
+            const totalPending = sorted.reduce((s, x) => s + x.currentBalance, 0);
+            const namesSummary = sorted
+              .slice(0, 8)
+              .map((c) => `${c.name} (${fmtInr(c.taken)} taken, Bal: ${fmtInr(c.currentBalance)})`)
+              .join(', ');
+            const moreText = sorted.length > 8 ? ` (+${sorted.length - 8} more)` : '';
+            result = {
+              success: true,
+              message: `In ${getPeriodLabel(period)}, ${sorted.length} customer(s) have udhaar records totaling ${fmtInr(totalCreditTaken)} (Pending balance: ${fmtInr(totalPending)}): ${namesSummary}${moreText}.`,
+              data: sorted,
+            };
+          }
+          break;
+        }
+
         if (e.query_focus === 'recent_payers') {
           const period = e.period || 'last_7d';
-          const now = Date.now();
-          const daysMs = period === 'today' ? 86400000 : period === 'last_30d' ? 30 * 86400000 : 7 * 86400000;
           const periodTxs = repository
             .getCustomerTransactions()
-            .filter((t) => now - new Date(t.created_at).getTime() <= daysMs);
+            .filter((t) => isIsoInPeriod(t.created_at, period, e.date));
 
           if (e.notes === 'LIST_PERIOD_CUSTOMERS') {
             const grouped = new Map<string, { credit: number; repaid: number; balance: number }>();
@@ -547,12 +772,12 @@ export async function executeStructuredCommand(
             repayments.forEach((r) => grouped.set(r.customer_name || 'Customer', (grouped.get(r.customer_name || 'Customer') || 0) + Number(r.amount)));
             const topList = Array.from(grouped.entries())
               .sort((a, b) => b[1] - a[1])
-              .slice(0, 5)
+              .slice(0, 8)
               .map(([name, amt]) => `${name} (${fmtInr(amt)})`)
               .join(', ');
             result = {
               success: true,
-              message: `Customers who paid in ${getPeriodLabel(period)}: ${topList}.`,
+              message: `${grouped.size} customer(s) paid back in ${getPeriodLabel(period)}: ${topList}.`,
               data: repayments,
             };
           }
@@ -667,7 +892,24 @@ export async function executeStructuredCommand(
       }
 
       case 'READ_EXPENSES': {
-        const period = e.period || 'today';
+        const isHorizonExceeded =
+          e.period === 'multi_year' ||
+          Boolean(e.notes?.includes('EXCEEDS_DATA_HORIZON')) ||
+          (Boolean(e.duration_number) && e.duration_unit === 'years' && Number(e.duration_number) > 2);
+
+        if (isHorizonExceeded) {
+          const numYears = e.duration_number || 7;
+          const unit = e.duration_unit || 'years';
+          const msg = getExceededHorizonMessage('expenses', numYears, unit, language, cmd.clause);
+          result = {
+            success: true,
+            message: msg,
+            data: { exceedsHorizon: true, requestedYears: numYears, maxSupportedMonths: 26 },
+          };
+          break;
+        }
+
+        const period = e.period === 'year' ? 'year' : (e.period || 'today');
         const report = repository.getPeriodReport(period, e.date || undefined);
         const label = e.date ? e.date : getPeriodLabel(period);
         if (e.category) {
@@ -841,7 +1083,41 @@ export async function executeStructuredCommand(
           break;
         }
         const report = repository.getPeriodReport('all');
-        if (e.query_focus === 'low_stock') {
+        if (e.query_focus === 'out_of_stock') {
+          const outOfStock = repository.getProducts().filter((p) => Number(p.current_stock) <= 0);
+          result = {
+            success: true,
+            message:
+              outOfStock.length === 0
+                ? 'Great news — zero products are currently out of stock.'
+                : `${outOfStock.length} item(s) are completely out of stock (0 units): ${outOfStock.slice(0, 8).map((p) => p.name).join(', ')}.`,
+            data: outOfStock,
+          };
+        } else if (e.query_focus === 'dead_stock') {
+          const period = e.period || 'last_30d';
+          const soldIds = new Set<string>();
+          const soldNames = new Set<string>();
+          repository
+            .getSales()
+            .filter((s) => isIsoInPeriod(s.created_at, period))
+            .forEach((s) =>
+              (s.items || []).forEach((it) => {
+                if (it.product_id) soldIds.add(it.product_id);
+                if (it.product_name) soldNames.add(it.product_name.toLowerCase());
+              })
+            );
+          const unsold = repository
+            .getProducts()
+            .filter((p) => p.current_stock > 0 && !soldIds.has(p.id) && !soldNames.has(p.name.toLowerCase()));
+          result = {
+            success: true,
+            message:
+              unsold.length === 0
+                ? `All stocked products recorded at least one sale in ${getPeriodLabel(period)}.`
+                : `${unsold.length} stocked item(s) had no recorded sales in ${getPeriodLabel(period)}: ${unsold.slice(0, 6).map((p) => `${p.name} (${p.current_stock} ${p.unit})`).join(', ')}.`,
+            data: unsold,
+          };
+        } else if (e.query_focus === 'low_stock') {
           const names = report.lowStockProducts
             .slice(0, 6)
             .map((p) => `${p.name} (${p.current_stock} ${p.unit})`)
@@ -874,6 +1150,49 @@ export async function executeStructuredCommand(
       // REPORTS & REMINDERS
       // ================================================================
       case 'READ_REPORT': {
+        const isHorizonExceeded =
+          e.period === 'multi_year' ||
+          Boolean(e.notes?.includes('EXCEEDS_DATA_HORIZON')) ||
+          (Boolean(e.duration_number) && e.duration_unit === 'years' && Number(e.duration_number) > 2);
+
+        if (isHorizonExceeded) {
+          const numYears = e.duration_number || 7;
+          const unit = e.duration_unit || 'years';
+          const msg = getExceededHorizonMessage('reports', numYears, unit, language, cmd.clause);
+          result = {
+            success: true,
+            message: msg,
+            data: { exceedsHorizon: true, requestedYears: numYears, maxSupportedMonths: 26 },
+          };
+          break;
+        }
+
+        if (e.query_focus === 'pending_invoices') {
+          const unpaid = repository
+            .getInvoices()
+            .filter((inv) => inv.invoice_type === 'vendor_bill' && inv.status !== 'saved');
+          const totalPayable = unpaid.reduce((sum, inv) => sum + Number(inv.total_amount || 0), 0);
+          result = {
+            success: true,
+            message:
+              unpaid.length === 0
+                ? 'All vendor/supplier purchase invoices are saved and settled.'
+                : `${unpaid.length} pending vendor bill(s) totaling ${fmtInr(totalPayable)}: ${unpaid.slice(0, 5).map((i) => `${i.vendor_or_customer_name} (${fmtInr(i.total_amount)})`).join(', ')}.`,
+            data: unpaid,
+          };
+          break;
+        }
+        if (e.query_focus === 'comparison') {
+          const todayRep = repository.getPeriodReport('today');
+          const yestRep = repository.getPeriodReport('yesterday');
+          const diff = todayRep.estimatedProfit - yestRep.estimatedProfit;
+          result = {
+            success: true,
+            message: `Profit Comparison: Today est. ${fmtInr(todayRep.estimatedProfit)} (Sales ${fmtInr(todayRep.totalSales)}) vs Yesterday est. ${fmtInr(yestRep.estimatedProfit)} (Sales ${fmtInr(yestRep.totalSales)}) — ${diff >= 0 ? 'up' : 'down'} by ${fmtInr(Math.abs(diff))}.`,
+            data: { todayRep, yestRep },
+          };
+          break;
+        }
         const period = e.period || 'today';
         const report = repository.getPeriodReport(period, e.date || undefined);
         const label = e.date ? e.date : getPeriodLabel(period);

@@ -17,7 +17,7 @@ export interface ConversationContext {
   lastCustomerName?: string | null;
   lastProductId?: string | null;
   lastProductName?: string | null;
-  lastPeriod?: 'today' | 'yesterday' | 'last_7d' | 'last_30d' | 'month' | 'all' | null;
+  lastPeriod?: 'today' | 'yesterday' | 'last_7d' | 'last_30d' | 'month' | 'year' | 'multi_year' | 'all' | null;
   recentTurns?: Array<{ role: 'user' | 'assistant'; text: string }>;
 }
 
@@ -336,32 +336,88 @@ export function extractDateAndPeriod(
   now: Date = new Date()
 ): {
   date: string | null;
-  period: 'today' | 'yesterday' | 'last_7d' | 'last_30d' | 'month' | 'all' | null;
+  period: 'today' | 'yesterday' | 'last_7d' | 'last_30d' | 'month' | 'year' | 'multi_year' | 'all' | null;
+  durationNumber: number | null;
+  durationUnit: 'days' | 'weeks' | 'months' | 'years' | null;
+  exceedsHorizon: boolean;
   scrubbedForNumbers: string;
 } {
   const lower = normalizedText.toLowerCase();
   let date: string | null = null;
-  let period: 'today' | 'yesterday' | 'last_7d' | 'last_30d' | 'month' | 'all' | null = null;
+  let period: 'today' | 'yesterday' | 'last_7d' | 'last_30d' | 'month' | 'year' | 'multi_year' | 'all' | null = null;
+  let durationNumber: number | null = null;
+  let durationUnit: 'days' | 'weeks' | 'months' | 'years' | null = null;
+  let exceedsHorizon = false;
   let scrubbed = normalizedText;
 
-  // Match explicit N din / N days duration and scrub from number extraction
-  const nDaysMatch = lower.match(/\b(?:last|past|pichle|pichhle|chhella)\s+(\d+)\s+(?:din|days?|d)\b/);
+  // 1. Years: e.g. "last 7 years", "pichle 7 saal", "7 saal", "7 years", "past 3 yrs"
+  const nYearsMatch = lower.match(/\b(?:last|past|pichle|pichhle|chhella|previous)?\s*(\d+)\s*(?:saal|sal|years?|yr|yrs|varsh)\b/i);
+  if (nYearsMatch) {
+    const years = Number(nYearsMatch[1]);
+    durationNumber = years;
+    durationUnit = 'years';
+    if (years > 2) {
+      // Store ledger records only cover ~2 years and 2 months (26 months)
+      period = 'multi_year';
+      exceedsHorizon = true;
+    } else {
+      period = 'year';
+    }
+    scrubbed = scrubbed.replace(new RegExp(nYearsMatch[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), ' ');
+  }
+
+  // 2. Months: e.g. "last 6 months", "pichle 28 mahine"
+  const nMonthsMatch = !nYearsMatch && lower.match(/\b(?:last|past|pichle|pichhle|chhella|previous)?\s*(\d+)\s*(?:mahine|mahina|months?|mo|mos|mas)\b/i);
+  if (nMonthsMatch) {
+    const months = Number(nMonthsMatch[1]);
+    durationNumber = months;
+    durationUnit = 'months';
+    if (months > 26) {
+      period = 'multi_year';
+      exceedsHorizon = true;
+    } else if (months <= 1) {
+      period = 'month';
+    } else {
+      period = 'last_30d';
+    }
+    scrubbed = scrubbed.replace(new RegExp(nMonthsMatch[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), ' ');
+  }
+
+  // 3. Days: e.g. "last 7 days", "pichle 7 din", "past 30 days"
+  const nDaysMatch = !nYearsMatch && !nMonthsMatch && lower.match(/\b(?:last|past|pichle|pichhle|chhella|previous)?\s*(\d+)\s*(?:din|days?|d|divas)\b/i);
   if (nDaysMatch) {
     const n = Number(nDaysMatch[1]);
-    period = n <= 7 ? 'last_7d' : 'last_30d';
+    durationNumber = n;
+    durationUnit = 'days';
+    if (n > 800) {
+      period = 'multi_year';
+      exceedsHorizon = true;
+    } else {
+      period = n <= 7 ? 'last_7d' : 'last_30d';
+    }
     scrubbed = scrubbed.replace(new RegExp(nDaysMatch[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), ' ');
   }
 
-  const standaloneDaysMatch = lower.match(/\b(\d+)\s+(?:din|days?)\b/);
-  if (standaloneDaysMatch && !nDaysMatch) {
-    const n = Number(standaloneDaysMatch[1]);
-    period = n <= 7 ? 'last_7d' : 'last_30d';
-    scrubbed = scrubbed.replace(new RegExp(standaloneDaysMatch[0], 'i'), ' ');
+  // 4. Weeks: e.g. "last 2 weeks", "pichle 3 hafte"
+  const nWeeksMatch = !nYearsMatch && !nMonthsMatch && !nDaysMatch && lower.match(/\b(?:last|past|pichle|pichhle|chhella|previous)?\s*(\d+)\s*(?:hafte|hafta|weeks?|wk|wks|athwadia)\b/i);
+  if (nWeeksMatch) {
+    const w = Number(nWeeksMatch[1]);
+    durationNumber = w;
+    durationUnit = 'weeks';
+    if (w > 115) {
+      period = 'multi_year';
+      exceedsHorizon = true;
+    } else {
+      period = w <= 1 ? 'last_7d' : 'last_30d';
+    }
+    scrubbed = scrubbed.replace(new RegExp(nWeeksMatch[0].replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), ' ');
   }
 
   if (!period) {
     if (/\b(this week|last week|pichle hafte|is hafte|weekly)\b/.test(lower)) {
       period = 'last_7d';
+    } else if (/\b(this year|last year|is saal|pichle saal|yearly|annual)\b/.test(lower)) {
+      period = 'year';
     } else if (/\b(this month|last month|is mahine|mahine|monthly|poore mahine)\b/.test(lower)) {
       period = 'month';
     } else if (/\b(yesterday|kal|kaale)\b/.test(lower)) {
@@ -372,6 +428,8 @@ export function extractDateAndPeriod(
     } else if (/\b(aaj|today|aaje)\b/.test(lower)) {
       period = 'today';
       date = getLocalDateStr(now);
+    } else if (/\b(lifetime|all time|ever|overall|poore time|shuru se)\b/.test(lower)) {
+      period = 'all';
     }
   }
 
@@ -390,7 +448,7 @@ export function extractDateAndPeriod(
     }
   }
 
-  return { date, period, scrubbedForNumbers: scrubbed };
+  return { date, period, durationNumber, durationUnit, exceedsHorizon, scrubbedForNumbers: scrubbed };
 }
 
 function hasCommandCue(clause: string): boolean {
@@ -654,7 +712,24 @@ const NON_NAME_TOKENS = new Set([
   'khatam',
   'poora',
   'kitna',
+  'kitne',
   'kitni',
+  'ketla',
+  'log',
+  'logon',
+  'people',
+  'person',
+  'persons',
+  'customers',
+  'many',
+  'which',
+  'kaun',
+  'kisne',
+  'mujhse',
+  'humse',
+  'mera',
+  'mere',
+  'meri',
   'profit',
   'new',
   'naya',
@@ -889,7 +964,8 @@ function parseSingleClause(clause: string, index: number, context: StoreNluConte
   const normalized = normalizeSpokenNumbers(clause);
   const lower = normalized.toLowerCase();
 
-  const { date, period, scrubbedForNumbers } = extractDateAndPeriod(normalized);
+  const { date, period, durationNumber, durationUnit, exceedsHorizon, scrubbedForNumbers } =
+    extractDateAndPeriod(normalized);
   const phone = extractPhone(normalized);
   const nums = extractAmountsAndQuantities(scrubbedForNumbers, phone);
 
@@ -898,20 +974,68 @@ function parseSingleClause(clause: string, index: number, context: StoreNluConte
   const isLastCue = /\b(last|latest|pichla|pichli|aakhri|recent)\b/.test(lower);
   const isQueryCue =
     /\?/.test(clause) ||
-    /\b(kitna|kitne|kitni|ketla|how\s*much|how\s*many|total|show|check|dikhao|batao|bataiye|what\s+is|who\s+is|who\s+paid|kaun|kiska|sabse\s+zyada|highest|list|summary|report|closing|status|low\s+stock|valuation|value|price|kimat|kya\s+hai)\b/.test(
+    /\b(kitna|kitne|kitni|ketla|how\s*much|how\s*many|total|show|check|dikhao|batao|bataiye|tell|give|calculate|compare|vs|versus|what\s+is|what\s+was|who\s+is|who\s+paid|who\s+took|kaun|kiska|kisne|sabse\s+zyada|highest|biggest|average|avg|list|summary|report|closing|status|low\s+stock|out\s+of\s+stock|dead\s+stock|unsold|unpaid|valuation|value|price|kimat|kya\s+hai|kya\s+tha)\b/.test(
       lower
     );
 
   // ------------------------------------------------------------------
-  // 1. REPORTS / PROFIT / CLOSING QUERIES
+  // 1. REPORTS / PROFIT / CLOSING / SUPPLIER INVOICES QUERIES
   // ------------------------------------------------------------------
   if (
+    /\b(supplier|vendor|wholesaler|unpaid\s+invoices?|pending\s+invoices?|purchase\s+bills?|purchase\s+orders?)\b/.test(lower) &&
+    (isQueryCue || /\b(unpaid|pending|due|baki|kitna)\b/.test(lower)) &&
+    !isDeleteCue
+  ) {
+    return makeCommand(
+      index,
+      clause,
+      'reports',
+      'READ_REPORT',
+      language,
+      {
+        period: period || 'all',
+        date,
+        query_focus: 'pending_invoices',
+      },
+      {
+        requires_confirmation: false,
+        spoken_response: 'Checking unpaid supplier/vendor invoices...',
+      }
+    );
+  }
+
+  if (
+    /\b(top\s*\d*\s*selling|best\s*selling|most\s*sold|fastest\s*moving|sabse\s+zyada\s+(?:bika|bikne\s+wala|sold))\b/.test(
+      lower
+    ) &&
+    !isDeleteCue
+  ) {
+    return makeCommand(
+      index,
+      clause,
+      'sales',
+      'READ_SALES',
+      language,
+      {
+        period: period || 'last_7d',
+        date,
+        query_focus: 'top_selling',
+      },
+      {
+        requires_confirmation: false,
+        spoken_response: 'Calculating top-selling items from recorded sales...',
+      }
+    );
+  }
+
+  if (
     (/\b(profit|munafa|faayda|margin|net\s+earning|closing\s*report|daily\s*closing|hisaab\s*kitab|overall\s*report)\b/.test(lower) ||
-      (/\b(report|performance)\b/.test(lower) && /\b(today|aaj|yesterday|kal|30|7|month|closing|daily)\b/.test(lower))) &&
+      (/\b(report|performance)\b/.test(lower) && /\b(today|aaj|yesterday|kal|30|7|month|closing|daily|years?|saal)\b/.test(lower))) &&
     !isDeleteCue
   ) {
     const resolvedPeriod = period || 'today';
     const isClosing = /closing/.test(lower);
+    const isComparison = /\b(compare|vs|versus|kal\s+se|yesterday)\b/.test(lower);
     return makeCommand(
       index,
       clause,
@@ -921,7 +1045,10 @@ function parseSingleClause(clause: string, index: number, context: StoreNluConte
       {
         period: resolvedPeriod,
         date,
-        query_focus: isClosing ? 'closing' : 'profit',
+        query_focus: isClosing ? 'closing' : isComparison ? 'comparison' : 'profit',
+        duration_number: durationNumber,
+        duration_unit: durationUnit,
+        notes: exceedsHorizon ? `EXCEEDS_DATA_HORIZON:${durationNumber || 7}_${durationUnit || 'years'}` : null,
       },
       {
         requires_confirmation: false,
@@ -942,12 +1069,16 @@ function parseSingleClause(clause: string, index: number, context: StoreNluConte
 
   if (hasStockWord || prodRes.matchedProduct || prodRes.ambiguousMatches.length > 0) {
     // Check explicit sale sentence mentioning product? e.g. "5 packets Maggi bik gaye" is stock reduction / sale!
-    // Read stock / low stock / valuation / price
+    // Read stock / low stock / out of stock / dead stock / valuation / price
     if (
-      (isQueryCue || /\b(low\s+stock|valuation|total\s+inventory\s+value|kya\s+hai|price|kimat)\b/.test(lower)) &&
-      !/\b(add|badhao|dal|daalo|bik|sold|damaged|kharaab|minus|reduce|kam|update|change|set|karo|kar\s*do|delete|archive)\b/.test(lower)
+      (isQueryCue || /\b(low\s+stock|out\s+of\s+stock|zero\s+stock|dead\s+stock|not\s+sold|haven'?t\s+sold|nahi\s+bika|valuation|total\s+inventory\s+value|kya\s+hai|price|kimat)\b/.test(lower)) &&
+      !/\b(add|badhao|dal|daalo|bik\s+gaye|sold\s+\d+|damaged|kharaab|minus|reduce|kam|update|change|set|karo|kar\s*do|delete|archive)\b/.test(lower)
     ) {
-      const focus = /low\s+stock|khatam\s+ho/.test(lower)
+      const focus = /\b(out\s+of\s+stock|zero\s+stock|0\s+stock|khatam\s+ho\s+gaya|empty)\b/.test(lower)
+        ? 'out_of_stock'
+        : /\b(dead\s+stock|not\s+sold|haven'?t\s+sold|nahi\s+bika|nahi\s+bik\s+raha|unsold|slow\s+moving)\b/.test(lower)
+        ? 'dead_stock'
+        : /low\s+stock|reorder|kam\s+stock/.test(lower)
         ? 'low_stock'
         : /valuation|value|worth|kimat\s+total/.test(lower)
         ? 'valuation'
@@ -1376,16 +1507,33 @@ function parseSingleClause(clause: string, index: number, context: StoreNluConte
       );
     }
 
-    // READ udhaar queries (including "all the customers from last 7 days")
+    // READ udhaar queries (people who took udhaar, recent payers, top debtors, balance, period totals)
     const asksCustomerListInPeriod = /\b(all\s+(?:the\s+)?customers?|sabhi\s+customers?|kaun\s+kaun|customer\s+list)\b/.test(
       lower
     );
+    const asksTopDebtors = /\b(top\s*\d+|overdue|defaulters|sab\s+zyada\s+walon|highest\s+debtors)\b/.test(lower);
+    const asksPeopleWhoTookCredit =
+      !asksTopDebtors &&
+      /\b(logon|log|people|customers?|person|persons|naam|names|kisne|kis\s+kis|kaun|who)\b/.test(lower) &&
+      (/\b(took|taken|liya|liye|li|borrow|borrowed)\b/.test(lower) ||
+        (/\b(credit|udhaar|udhar|udhaari|udhari)\b/.test(lower) &&
+          /\b(from\s+me|mujhse|humse|new|naye|se\s+udha?ar|ka\s+udha?ar|par\s+udha?ar|baki|baaki|pending|due|dena|lena)\b/.test(
+            lower
+          ))) &&
+      !/\b(paid|wapas|aa\s*gaye|repay|repayment|jama|bhara)\b/.test(lower);
+
     if (
       asksCustomerListInPeriod ||
+      asksPeopleWhoTookCredit ||
+      asksTopDebtors ||
       ((isQueryCue || /\b(who\s+paid|highest\s+debtor|sabse\s+zyada|kitna\s+udha?ar|total\s+udha?ar|pending)\b/.test(lower)) &&
         !/\b(add|diya|diye|wapas|aa\s*gaye|khatam|poora|zero|chuka|minus|delete|remove|update)\b/.test(lower))
     ) {
-      const focus = /\b(highest|sabse\s+zyada|top|max)\b/.test(lower)
+      const focus = asksTopDebtors
+        ? 'top_debtors'
+        : asksPeopleWhoTookCredit
+        ? 'credit_takers'
+        : /\b(highest|sabse\s+zyada|top|max)\b/.test(lower)
         ? 'highest_debtor'
         : /\b(who\s+paid|kisne\s+diye|kisne\s+bhara|repayment)\b/.test(lower) || asksCustomerListInPeriod
         ? 'recent_payers'
@@ -1402,10 +1550,16 @@ function parseSingleClause(clause: string, index: number, context: StoreNluConte
         {
           customer_id: customerRes.matchedCustomer?.id || null,
           customer_name: customerRes.matchedCustomer?.name || null,
-          period: period || (focus === 'recent_payers' ? 'last_7d' : null),
+          period: period || (focus === 'recent_payers' || focus === 'credit_takers' ? 'last_7d' : null),
           date,
           query_focus: focus,
-          notes: asksCustomerListInPeriod ? 'LIST_PERIOD_CUSTOMERS' : null,
+          duration_number: durationNumber,
+          duration_unit: durationUnit,
+          notes: exceedsHorizon
+            ? `EXCEEDS_DATA_HORIZON:${durationNumber || 7}_${durationUnit || 'years'}`
+            : asksCustomerListInPeriod
+            ? 'LIST_PERIOD_CUSTOMERS'
+            : null,
         },
         {
           requires_confirmation: false,
@@ -1899,9 +2053,14 @@ function parseSingleClause(clause: string, index: number, context: StoreNluConte
   // ------------------------------------------------------------------
   // 4. EXPENSES CRUD
   // ------------------------------------------------------------------
-  const hasExpenseWord = /\b(expense|expenses|kharch|kharcha|bill|electricity|bijli|rent|kiraya|salary|tankhah|freight|transport)\b/.test(
+  const isSalesBillContext = /\b(average\s+bill|highest\s+bill|biggest\s+bill|sabse\s+bada\s+bill|sale\s+bill|counter\s+bill|total\s+bills)\b/.test(
     lower
   );
+  const hasExpenseWord =
+    !isSalesBillContext &&
+    /\b(expense|expenses|kharch|kharcha|bill|electricity|bijli|rent|kiraya|salary|tankhah|freight|transport)\b/.test(
+      lower
+    );
   if (hasExpenseWord) {
     const category = detectExpenseCategory(normalized);
 
@@ -1954,6 +2113,9 @@ function parseSingleClause(clause: string, index: number, context: StoreNluConte
           date,
           category: category !== 'General Shop Expense' ? category : null,
           query_focus: focus,
+          duration_number: durationNumber,
+          duration_unit: durationUnit,
+          notes: exceedsHorizon ? `EXCEEDS_DATA_HORIZON:${durationNumber || 7}_${durationUnit || 'years'}` : null,
         },
         {
           requires_confirmation: false,
@@ -2080,14 +2242,31 @@ function parseSingleClause(clause: string, index: number, context: StoreNluConte
     }
 
     if (isQueryCue && !/\b(hui|hua|huya|record|add|create|karo)\b/.test(lower)) {
-      const focus = /\b(cash|upi|split|breakdown|mode|method)\b/.test(lower) ? 'payment_split' : 'summary';
+      const focus = /\b(compare|vs|versus|compared)\b/.test(lower)
+        ? 'comparison'
+        : /\b(average|avg|order\s+value|basket)\b/.test(lower)
+        ? 'average_bill'
+        : /\b(highest|biggest|max|largest|sabse\s+bada)\b/.test(lower)
+        ? 'highest_sale'
+        : /\b(drawer|galla|total\s+cash\s+in)\b/.test(lower)
+        ? 'cash_drawer'
+        : /\b(cash|upi|split|breakdown|mode|method)\b/.test(lower)
+        ? 'payment_split'
+        : 'summary';
       return makeCommand(
         index,
         clause,
         'sales',
         'READ_SALES',
         language,
-        { period: period || 'today', date, query_focus: focus },
+        {
+          period: period || 'today',
+          date,
+          query_focus: focus,
+          duration_number: durationNumber,
+          duration_unit: durationUnit,
+          notes: exceedsHorizon ? `EXCEEDS_DATA_HORIZON:${durationNumber || 7}_${durationUnit || 'years'}` : null,
+        },
         {
           requires_confirmation: false,
           spoken_response: 'Fetching live sales figures...',
@@ -2257,7 +2436,8 @@ function resolveFollowUpWithConversation(
   const lower = normalized.toLowerCase();
   const language = detectLanguage(trimmed, context.preferredLanguage || 'en');
   const phone = extractPhone(normalized);
-  const { date, period, scrubbedForNumbers } = extractDateAndPeriod(normalized);
+  const { date, period, durationNumber, durationUnit, exceedsHorizon, scrubbedForNumbers } =
+    extractDateAndPeriod(normalized);
   const nums = extractAmountsAndQuantities(scrubbedForNumbers, phone);
 
   const pending = conv.pendingCommand;

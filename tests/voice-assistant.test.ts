@@ -472,4 +472,95 @@ describe('Vendora Voice-First Hybrid NLU & CRUD Suite (Offline/Zero-API Mode)', 
       assert.equal(picked.option.actionOverride, 'CREATE_REPAYMENT');
     }
   });
+
+  it('21. Retail analytics queries return exact customer names, rankings, averages, comparisons, and stock insights', async () => {
+    seedTestStore();
+
+    // 1. User's exact question: "last 7 Din Mein Kitne Logon Ne Mujhse Udhar liya tha" & English variant
+    const q1 = parseTranscriptLocally('last 7 Din Mein Kitne Logon Ne Mujhse Udhar liya tha', getContext());
+    assert.equal(q1.commands[0].action, 'READ_UDHAAR');
+    assert.equal(q1.commands[0].entities.query_focus, 'credit_takers');
+    const r1 = await executeStructuredCommand(q1.commands[0], 'en');
+    assert.equal(r1.success, true);
+    assert.ok(r1.message.includes('2 customer(s)'));
+    assert.ok(r1.message.includes('Suresh Sharma'));
+    assert.ok(r1.message.includes('Ramesh'));
+
+    const q1b = parseTranscriptLocally('in last 7 days how many customers took Udhar from me', getContext());
+    assert.equal(q1b.commands[0].entities.query_focus, 'credit_takers');
+
+    // 2. Top pending debtors
+    const qTopDebt = parseTranscriptLocally('Show top 5 pending udhaar customers', getContext());
+    assert.equal(qTopDebt.commands[0].entities.query_focus, 'top_debtors');
+    const rTopDebt = await executeStructuredCommand(qTopDebt.commands[0], 'en');
+    assert.ok(rTopDebt.message.includes('1. Suresh Sharma (₹2,000)'));
+    assert.ok(rTopDebt.message.includes('2. Ramesh (₹1,200)'));
+
+    // 3. Average bill & highest bill
+    const qAvg = parseTranscriptLocally('What is the average bill value today?', getContext());
+    assert.equal(qAvg.commands[0].entities.query_focus, 'average_bill');
+    const rAvg = await executeStructuredCommand(qAvg.commands[0], 'en');
+    assert.ok(rAvg.message.includes('₹750')); // (900 + 600) / 2
+
+    const qHigh = parseTranscriptLocally('What was the highest bill today?', getContext());
+    assert.equal(qHigh.commands[0].entities.query_focus, 'highest_sale');
+    const rHigh = await executeStructuredCommand(qHigh.commands[0], 'en');
+    assert.ok(rHigh.message.includes('INV-2026-00001'));
+    assert.ok(rHigh.message.includes('₹900'));
+
+    // 4. Sales comparison today vs yesterday
+    const qCmp = parseTranscriptLocally('Compare today vs yesterday sales', getContext());
+    assert.equal(qCmp.commands[0].entities.query_focus, 'comparison');
+    const rCmp = await executeStructuredCommand(qCmp.commands[0], 'en');
+    assert.ok(rCmp.message.includes('Today ₹1,500'));
+
+    // 5. Dead stock & out of stock checks
+    const qDead = parseTranscriptLocally("Show products that haven't sold in the last 30 days", getContext());
+    assert.equal(qDead.commands[0].entities.query_focus, 'dead_stock');
+    const rDead = await executeStructuredCommand(qDead.commands[0], 'en');
+    assert.ok(rDead.message.includes('Maggi Noodles'));
+
+    const qZero = parseTranscriptLocally('Which products are out of stock?', getContext());
+    assert.equal(qZero.commands[0].entities.query_focus, 'out_of_stock');
+    const rZero = await executeStructuredCommand(qZero.commands[0], 'en');
+    assert.ok(rZero.message.includes('zero products are currently out of stock'));
+  });
+
+  it("22. Multi-year data horizon bounds enforcement ('last 7 years') and pending udhaar customers by period ('last 7 Din Mein Kitne Logon se Udhar Baki Hai')", async () => {
+    seedTestStore();
+
+    // 1. "total sales in last 7 years"
+    const q7y = parseTranscriptLocally('total sales in last 7 years', getContext());
+    assert.equal(q7y.commands[0].action, 'READ_SALES');
+    assert.equal(q7y.commands[0].entities.period, 'multi_year');
+    const r7y = await executeStructuredCommand(q7y.commands[0], 'en');
+    assert.equal(r7y.success, true);
+    assert.ok(r7y.message.includes('No sales records exist for the last 7 years'));
+    assert.ok(r7y.message.includes('only available for the last 2 years and 2 months'));
+
+    // 2. Hindi multi-year sales check: "pichle 7 saal ki sale kitni hai"
+    const q7yHi = parseTranscriptLocally('pichle 7 saal ki sale kitni hai', getContext());
+    assert.equal(q7yHi.commands[0].action, 'READ_SALES');
+    const r7yHi = await executeStructuredCommand(q7yHi.commands[0], 'hi');
+    assert.ok(r7yHi.message.includes('Pichhle 7 saal ka koi sales record uplabdh nahi hai'));
+    assert.ok(r7yHi.message.includes('pichhle 2 saal 2 mahine'));
+
+    // 3. "total sales in last 7 days" continues to return accurate calculation
+    const q7d = parseTranscriptLocally('total sales in last 7 days', getContext());
+    assert.equal(q7d.commands[0].action, 'READ_SALES');
+    assert.equal(q7d.commands[0].entities.period, 'last_7d');
+    const r7d = await executeStructuredCommand(q7d.commands[0], 'en');
+    assert.equal(r7d.success, true);
+    assert.ok(r7d.message.includes('Total sales for last 7 days: ₹1,500'));
+
+    // 4. Exact user phrasing from screenshot: "last 7 Din Mein Kitne Logon se Udhar Baki Hai"
+    const qUdharBaki = parseTranscriptLocally('last 7 Din Mein Kitne Logon se Udhar Baki Hai', getContext());
+    assert.equal(qUdharBaki.commands[0].action, 'READ_UDHAAR');
+    assert.equal(qUdharBaki.commands[0].entities.query_focus, 'credit_takers');
+    const rUdharBaki = await executeStructuredCommand(qUdharBaki.commands[0], 'en');
+    assert.equal(rUdharBaki.success, true);
+    assert.ok(rUdharBaki.message.includes('2 customer(s)'));
+    assert.ok(rUdharBaki.message.includes('Suresh Sharma'));
+    assert.ok(rUdharBaki.message.includes('Ramesh'));
+  });
 });

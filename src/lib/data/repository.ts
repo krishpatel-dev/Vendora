@@ -41,7 +41,7 @@ export interface FuzzyMatchResult<T> {
 }
 
 export interface PeriodReportSummary {
-  period: 'today' | 'yesterday' | 'last_7d' | 'last_30d' | 'month' | 'all';
+  period: 'today' | 'yesterday' | 'last_7d' | 'last_30d' | 'month' | 'year' | 'multi_year' | 'all';
   totalSales: number;
   salesCount: number;
   cashSales: number;
@@ -1204,7 +1204,7 @@ class DataRepository {
   }
 
   public getPeriodReport(
-    period: 'today' | 'yesterday' | 'last_7d' | 'last_30d' | 'month' | 'all' = 'today',
+    period: 'today' | 'yesterday' | 'last_7d' | 'last_30d' | 'month' | 'year' | 'multi_year' | 'all' = 'today',
     specificDate?: string
   ): PeriodReportSummary {
     const now = new Date();
@@ -1219,10 +1219,16 @@ class DataRepository {
         ? getLocalDateString(new Date(isoOrDate))
         : isoOrDate.slice(0, 10);
       if (specificDate) return dayPart === specificDate;
-      if (period === 'all') return true;
+      if (period === 'all' || period === 'multi_year') return true;
       if (period === 'today') return dayPart === todayStr;
       if (period === 'yesterday') return dayPart === yesterdayStr;
       if (period === 'month') return dayPart.startsWith(todayStr.slice(0, 7));
+      if (period === 'year') {
+        const cutoff = new Date(now);
+        cutoff.setFullYear(cutoff.getFullYear() - 1);
+        cutoff.setHours(0, 0, 0, 0);
+        return new Date(isoOrDate).getTime() >= cutoff.getTime();
+      }
 
       const days = period === 'last_7d' ? 7 : 30;
       const cutoff = new Date(now);

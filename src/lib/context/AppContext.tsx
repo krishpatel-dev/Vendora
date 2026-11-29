@@ -33,6 +33,7 @@ interface AppContextType {
   profile: Profile;
   formatCurrency: (amount: number) => string;
   speakText: (text: string, lang?: Language) => void;
+  stopSpeaking: () => void;
   showToast: (msg: string, type?: 'success' | 'error' | 'info') => void;
   toast: { message: string; type: 'success' | 'error' | 'info' } | null;
 }
@@ -172,6 +173,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }).format(amount || 0);
   };
 
+  const stopSpeaking = () => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // ignore
+    }
+  };
+
   const speakText = (text: string, lang: Language = language) => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     try {
@@ -216,6 +226,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         profile: initialDemoProfile,
         formatCurrency,
         speakText,
+        stopSpeaking,
         showToast,
         toast
       }}

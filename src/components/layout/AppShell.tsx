@@ -11,7 +11,7 @@ import { Mic } from 'lucide-react';
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const { isVoiceOpen, setIsVoiceOpen, isVoiceListening, isDemoMode, t } = useApp();
+  const { isVoiceOpen, setIsVoiceOpen, isVoiceListening, isDemoMode, stopSpeaking, t } = useApp();
 
   const isPublicPage = pathname === '/login' || pathname === '/signup';
 
@@ -52,7 +52,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div className="fixed bottom-4 right-4 md:bottom-6 md:right-6 z-30 print:hidden">
           <button
             type="button"
-            onClick={() => setIsVoiceOpen(true)}
+            onClick={() => {
+              stopSpeaking();
+              setIsVoiceOpen(true);
+            }}
             className={`group flex items-center gap-2 md:gap-2.5 h-10 px-3.5 sm:px-4 md:h-12 md:px-5 rounded-full text-white text-xs md:text-sm font-medium shadow-lg border transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] focus-visible:ring-offset-2 cursor-pointer ${
               isVoiceListening
                 ? 'bg-[var(--error-text)] border-[var(--error-border)] ring-4 ring-[var(--error-bg)]'
