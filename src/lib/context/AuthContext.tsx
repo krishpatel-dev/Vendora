@@ -4,13 +4,15 @@ import React, { createContext, useContext, useEffect, useState, ReactNode } from
 import { User, Session } from '@supabase/supabase-js';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase/client';
 
+type AuthErrorLike = { message?: string } | null;
+
 interface AuthContextType {
   user: User | null;
   session: Session | null;
   isLoading: boolean;
   isConfigured: boolean;
-  signIn: (email: string, password: string) => Promise<{ error: any }>;
-  signUp: (email: string, password: string, fullName: string, storeName: string) => Promise<{ error: any }>;
+  signIn: (email: string, password: string) => Promise<{ error: AuthErrorLike }>;
+  signUp: (email: string, password: string, fullName: string, storeName: string) => Promise<{ error: AuthErrorLike }>;
   signOut: () => Promise<void>;
   demoSignIn: (role?: string) => void;
 }
@@ -61,17 +63,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [isConfigured]);
 
-  const signIn = async (email: string, password: string) => {
+  const signIn = async (email: string, password: string): Promise<{ error: AuthErrorLike }> => {
     if (!isConfigured) {
       // Demo sign in fallback
-      const mockUser: any = {
+      const mockUser = {
         id: 'usr-demo-001',
         email,
         user_metadata: {
           full_name: email.split('@')[0].toUpperCase(),
           store_name: 'Shree Ganesh General Store & Kirana'
         }
-      };
+      } as unknown as User;
       setUser(mockUser);
       if (typeof window !== 'undefined') {
         localStorage.setItem('vendora_auth_user', JSON.stringify(mockUser));
@@ -91,21 +93,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       }
       return { error };
-    } catch (err: any) {
-      return { error: err };
+    } catch (err: unknown) {
+      return { error: err instanceof Error ? err : { message: 'Login failed' } };
     }
   };
 
-  const signUp = async (email: string, password: string, fullName: string, storeName: string) => {
+  const signUp = async (email: string, password: string, fullName: string, storeName: string): Promise<{ error: AuthErrorLike }> => {
     if (!isConfigured) {
-      const mockUser: any = {
+      const mockUser = {
         id: `usr-${Date.now()}`,
         email,
         user_metadata: {
           full_name: fullName,
           store_name: storeName
         }
-      };
+      } as unknown as User;
       setUser(mockUser);
       if (typeof window !== 'undefined') {
         localStorage.setItem('vendora_auth_user', JSON.stringify(mockUser));
@@ -150,8 +152,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       }
       return { error };
-    } catch (err: any) {
-      return { error: err };
+    } catch (err: unknown) {
+      return { error: err instanceof Error ? err : { message: 'Signup failed' } };
     }
   };
 
@@ -167,7 +169,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   const demoSignIn = (role = 'Owner') => {
-    const mockUser: any = {
+    const mockUser = {
       id: 'demo-user-001',
       email: 'rajesh.kirana@vendora.in',
       user_metadata: {
@@ -175,7 +177,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         store_name: 'Shree Ganesh General Store & Kirana',
         role
       }
-    };
+    } as unknown as User;
     setUser(mockUser);
     if (typeof window !== 'undefined') {
       localStorage.setItem('vendora_auth_user', JSON.stringify(mockUser));

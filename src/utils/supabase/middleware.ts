@@ -37,7 +37,7 @@ export const updateSession = async (request: NextRequest) => {
     });
 
     await supabase.auth.getUser();
-  } catch (err) {
+  } catch {
     // Fail silently in development/demo mode so the application remains fully functional
   }
 

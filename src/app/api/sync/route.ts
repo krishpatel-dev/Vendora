@@ -11,7 +11,9 @@ function isLiveSupabaseConfigured(): boolean {
     url &&
       key &&
       !url.includes('placeholder') &&
+      !url.includes('your-project.supabase.co') &&
       !url.includes('demo.supabase.co') &&
+      !key.startsWith('your-') &&
       key !== 'demo-service-key' &&
       key !== 'placeholder-key'
   );

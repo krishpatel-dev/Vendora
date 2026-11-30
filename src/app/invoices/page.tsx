@@ -34,6 +34,8 @@ interface OCRResult {
   total_amount: number;
   tax_amount: number;
   items: OCRItem[];
+  ocrMode?: string;
+  notice?: string;
 }
 
 export default function InvoicesOCRPage() {
@@ -74,7 +76,7 @@ export default function InvoicesOCRPage() {
       if (!res.ok) throw new Error('Could not extract invoice details. Please try a clearer image.');
       const data: OCRResult = await res.json();
       setExtractedData(data);
-      showToast('Invoice extracted. Please verify fields before saving.', 'info');
+      showToast(data.notice || 'Invoice extracted. Please verify fields before saving.', 'info');
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : 'Error processing invoice';
       setErrorMsg(msg);

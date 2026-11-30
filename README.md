@@ -63,6 +63,17 @@ Then open [http://localhost:3000](http://localhost:3000) (automatically opens `/
 
 ---
 
+## ▲ Deploy to Vercel
+
+Vendora builds natively on **Vercel** with zero required configuration (`next.config.ts` automatically disables `standalone` output when `VERCEL=1` is detected):
+
+1. Go to [vercel.com/new](https://vercel.com/new) and import `https://github.com/krishpatel-dev/Vendora`.
+2. Leave **Framework Preset** as `Next.js` (Build Command: `npm run build`, Install Command: `npm install`).
+3. **(Optional)** Add environment variables from `.env.example` (`GEMINI_API_KEY`, `NEXT_PUBLIC_SUPABASE_URL`, etc.) in Vercel Project Settings → **Environment Variables**, or leave them blank to deploy immediately in Demo Mode.
+4. Click **Deploy**.
+
+---
+
 ## 💻 Local Development Setup (Without Docker)
 
 ### Prerequisites

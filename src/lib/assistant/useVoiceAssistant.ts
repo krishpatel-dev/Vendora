@@ -768,13 +768,17 @@ export function useVoiceAssistant() {
         }
 
         if (cmd.action === 'UNKNOWN') {
+          const isMissingAiKey = batch.fallback_reason === 'local_no_api_key';
+          const unknownMsg = isMissingAiKey
+            ? `${cmd.spoken_response} (GEMINI_API_KEY not set — running local offline NLU.)`
+            : cmd.spoken_response;
           resolvedItems.push({
             id: cardId,
             idempotencyKey,
             command: cmd,
             status: 'error',
             preview: getCommandDiffPreview(cmd),
-            executionResult: { success: false, message: cmd.spoken_response },
+            executionResult: { success: false, message: unknownMsg },
           });
           spokenMessages.push(cmd.spoken_response);
           recordActivity({

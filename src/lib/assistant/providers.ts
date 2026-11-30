@@ -23,7 +23,11 @@ export async function analyzeCommandWithHybridProviders(
     (cmd) => cmd.action === 'UNKNOWN' || cmd.confidence < 0.55
   );
 
-  const apiKey = process.env.GEMINI_API_KEY;
+  const rawApiKey = process.env.GEMINI_API_KEY?.trim() || '';
+  const apiKey =
+    rawApiKey && !rawApiKey.startsWith('your_') && rawApiKey !== 'placeholder'
+      ? rawApiKey
+      : '';
   if (!hasUnknownOrLowConfidence || options?.allowAi === false || !apiKey) {
     return {
       ...localBatch,

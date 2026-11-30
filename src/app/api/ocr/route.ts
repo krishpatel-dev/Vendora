@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { GoogleGenerativeAI } from '@google/generative-ai';
 
+export const maxDuration = 30;
+
 export async function POST(req: NextRequest) {
   try {
     const formData = await req.formData();
@@ -38,12 +40,16 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    const apiKey = process.env.GEMINI_API_KEY;
+    const rawApiKey = process.env.GEMINI_API_KEY?.trim() || '';
+    const apiKey =
+      rawApiKey && !rawApiKey.startsWith('your_') && rawApiKey !== 'placeholder'
+        ? rawApiKey
+        : '';
 
-    if (apiKey && apiKey !== 'your_gemini_api_key_here') {
+    if (apiKey) {
       try {
         const genAI = new GoogleGenerativeAI(apiKey);
-        const model = genAI.getGenerativeModel({ model: 'gemini-1.5-flash' });
+        const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
 
         const bytes = await file.arrayBuffer();
         const base64Data = Buffer.from(bytes).toString('base64');
@@ -81,14 +87,18 @@ Analyze this invoice image and extract the structured information in pure JSON w
         const text = result.response.text();
         const cleaned = text.replace(/```json/g, '').replace(/```/g, '').trim();
         const parsed = JSON.parse(cleaned);
-        return NextResponse.json(parsed);
+        return NextResponse.json({ ...parsed, ocrMode: 'gemini' });
       } catch (geminiErr) {
         console.warn('Gemini OCR error, falling back to mock extraction:', geminiErr);
       }
     }
 
-    // Default intelligent fallback
+    // Default intelligent fallback when key is not set or Gemini fails
     return NextResponse.json({
+      ocrMode: apiKey ? 'demo_fallback' : 'demo_key_not_set',
+      notice: apiKey
+        ? 'Gemini OCR unavailable — loaded sample bill extraction for review.'
+        : 'GEMINI_API_KEY not set — loaded sample bill extraction for review.',
       vendor_name: 'Gujarat Agro Wholesalers & Co.',
       invoice_number: `INV-${Date.now().toString().slice(-4)}`,
       invoice_date: new Date().toISOString().split('T')[0],
@@ -115,11 +125,9 @@ Analyze this invoice image and extract the structured information in pure JSON w
         }
       ]
     });
-  } catch (err: any) {
+  } catch (err: unknown) {
     console.error('OCR Route error:', err);
-    return NextResponse.json(
-      { error: err.message || 'Failed to process invoice OCR' },
-      { status: 500 }
-    );
+    const message = err instanceof Error ? err.message : 'Failed to process invoice OCR';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }

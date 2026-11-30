@@ -1,5 +1,3 @@
-import { Language } from '@/types/database';
-
 export const translations = {
   en: {
     appTitle: 'Vendora',

@@ -141,7 +141,7 @@ export interface Invoice {
   image_url?: string;
   status: 'draft' | 'verified' | 'saved';
   confidence_score?: number;
-  raw_ocr_data?: Record<string, any>;
+  raw_ocr_data?: Record<string, unknown>;
   created_at: string;
   items?: InvoiceItem[];
 }
@@ -191,7 +191,7 @@ export interface BusinessMemory {
   id: string;
   business_id: string;
   key: string;
-  value: Record<string, any> | string;
+  value: Record<string, unknown> | string;
   category: 'customer_alias' | 'product_alias' | 'preference' | 'habit' | 'general';
   confidence: number;
   last_updated: string;
@@ -202,7 +202,7 @@ export interface PendingOperation {
   business_id: string;
   idempotency_key: string;
   operation_type: string;
-  payload: Record<string, any>;
+  payload: Record<string, unknown>;
   status: 'pending' | 'synced' | 'failed';
   error_message?: string;
   created_at: string;

@@ -137,7 +137,6 @@ export function generate10kRealisticDataset(): GeneratedDataset {
   for (let i = 0; i < TOTAL_SALES; i++) {
     // Determine age of sale in milliseconds
     let ageMs = 0;
-    const progress = i / TOTAL_SALES;
     if (i < 42) {
       // Today (0 to 14 hours ago)
       ageMs = Math.floor(rand() * 14 * 3600000);
